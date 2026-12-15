@@ -1,6 +1,10 @@
 # 断章取义 · RandomLitReels
 
-**独立项目，不含文学日历、日期识别、通知、云端账号或社交网络。** 「断章取义」将导入的无 DRM EPUB 拆分为自然段落和章节，以 X/Threads 风格的信息流呈现，支持匿名阅读、本地点赞、私人书评、收藏式书评列表及导出。
+[简体中文](#chinese) · [English](#english)
+
+<a id="chinese"></a>
+
+**「断章取义」专注于本地 EPUB 阅读与摘录，不提供云端账号、社交网络或通知功能。** 它将导入的无 DRM EPUB 拆分为自然段落和章节，以社交媒体风格的信息流呈现，支持匿名阅读、本地点赞、私人书评、收藏式书评列表及导出。
 
 ## Windows 启动
 
@@ -15,7 +19,7 @@ npm run dev
 
 ## 界面语言
 
-默认中文。在桌面侧栏、手机顶部或阅读器的排版面板点击 English（手机上为 EN）或中文即可切换，选择保存在当前浏览器。书籍原文和个人笔记保持原样。旧版 LitReels 的本地书库和备份仍可使用。
+默认中文。在桌面侧栏、手机顶部或阅读器的排版面板点击 English（手机上为 EN）或中文即可切换，选择保存在当前浏览器。书籍原文和个人笔记保持原样。支持导入旧版格式的备份。
 
 ## 主要交互
 
@@ -63,7 +67,7 @@ React 19 + TypeScript + Vite + vite-plugin-pwa；JSZip + DOMParser 解析 EPUB�
 
 ## 数据注意事项
 
-此工程使用新的数据库 `litreels-local-v1`，**不会读取或改变旧版 Literary Calendar / Between the Days 数据库**；原项目与 RandomLitReels 可以并存。删除书籍会同时删除对应的片段、评论、点赞和 feed 帖子。清理浏览器数据可能丢失全部个人记录，务必定期导出 JSON。
+此工程使用浏览器数据库 `litreels-local-v1` 保存本地数据。删除书籍会同时删除对应的片段、评论、点赞和 feed 帖子。清理浏览器数据可能丢失全部个人记录，务必定期创建完整备份。
 
 ## 已知限制
 
@@ -73,3 +77,121 @@ React 19 + TypeScript + Vite + vite-plugin-pwa；JSZip + DOMParser 解析 EPUB�
 - 本地浏览器存储可能被清理或在设备紧张时被回收。
 - 书评不公开，未实现多人评论或点赞计数；「喜欢」是你的私人状态。
 - 尚无后台 Web Push 通知，也不计划在当前版本加入。
+
+---
+
+<a id="english"></a>
+
+# RandomLitReels
+
+**Rediscover the words inside your own books.** RandomLitReels is a local-first EPUB reading and annotation app. It turns DRM-free EPUBs into passages and chapters that you can explore through a social-media-style feed, blind chapter reading, and a full-text reader.
+
+> RandomLitReels focuses on local EPUB reading and annotation. It does not provide cloud accounts, social networking, or notifications. Books and personal notes stay in the current browser and are not uploaded to a server.
+
+## Features
+
+- **Random passage feed:** Import one or more EPUBs and rediscover their passages. Read anonymously, reveal the source, guess the author or title, view surrounding context, like passages, and write private reviews.
+- **Three sampling styles:** Balanced interleaving, natural interleaving, or passage-level random selection. Less-seen passages are prioritized, and duplicate passages are avoided within a batch.
+- **Blind chapter reading:** Read complete chapters anonymously, choose another chapter at random, or move through the book in order. Reveal the source and open the full reader whenever you like.
+- **Full-text reader:** Follow the EPUB reading order with automatically saved progress, a table of contents, full-book search, typography controls, bookmarks, and text likes.
+- **Text Echoes:** Start with entered text, a random passage, or a text selection to find passages with overlapping words. Limit results to the same book or other books.
+- **Private reviews and likes:** Personal records stay on this device. Browse, edit, delete, or export them; they are never published to other users.
+- **Note export:** Export reviews and likes as Markdown, a ZIP containing one Markdown file per book, or structured review data in JSON. Filter by book before exporting.
+- **Full backup and restore:** Back up and restore books, original EPUB files, reading progress, bookmarks, likes, reviews, and exploration history. Older backups can also be imported.
+- **Chinese and English, themes, and PWA:** Switch between Chinese and English, light/dark/system themes, and deploy over HTTPS for installation on an iOS Home Screen.
+
+## Getting started
+
+### Requirements
+
+- Node.js **20.19+** or **22.12+** (a supported LTS release is recommended)
+- npm
+
+### Install and run in development
+
+```powershell
+npm install
+npm run dev
+```
+
+Open the local URL printed in the terminal, usually `http://localhost:5173`. The Vite development server listens on `0.0.0.0`, so it can also be accessed from other devices on the same network.
+
+### Build, preview, and test
+
+```powershell
+npm run build
+npm run preview
+npm test
+```
+
+- `npm run build` runs the TypeScript project build check and creates a production build in `dist/`.
+- `npm run preview` serves the production build locally.
+- `npm test` runs the test suite with Vitest.
+
+## How to use
+
+### Import books and explore passages
+
+On first launch, choose one or more files with **Import EPUB**, or drag them onto the import area. Add more books from the shelf at any time. Only DRM-free EPUBs are supported. Importing, parsing, and storage happen in the current browser on your device.
+
+The passage feed can show sources or keep them anonymous. Its sampling styles are:
+
+- **Balanced:** Shuffle the book order in each round.
+- **Natural:** Weight books by the square root of their passage counts, reducing consecutive passages from the same book.
+- **Passage random:** Select randomly among candidate passages with the fewest previous impressions.
+
+Refresh to add up to 10 new passages at the top; scrolling down loads older passages. Search the text, open surrounding context, reveal a source, or continue in the full reader. Import books by at least two different authors to guess the author or title.
+
+### Reading, reviews, and Text Echoes
+
+- Open the full reader from the shelf, a passage source, or a blind-reading chapter. Progress is saved automatically. Use the table of contents, search, font/line-spacing/width controls, bookmarks, and likes on selected text.
+- Start a Text Echo from selected text in a passage or the reader. Results use local word-overlap matching; no LLM or external search service is used. Up to 30 recent explorations are stored locally.
+- Reviews are private notes visible only in this browser. Manage and export them from **My Reviews** or **My Likes**.
+- Filter note exports by book and create one Markdown file, a ZIP with one Markdown file per book, or JSON review data. Markdown files can be imported into [Notion](https://www.notion.com/help/import-data-into-notion) or added to [Obsidian](https://help.obsidian.md/import/markdown).
+
+### Backups and moving between devices
+
+Use the full-backup option on the shelf to preserve all app data. Backups include the original EPUBs and can be large; store them somewhere safe. Restoring replaces the entire current library. Markdown and JSON note exports are not full-library backups.
+
+To move data between devices, create a full backup on the old device and restore it on the new one. IndexedDB data is not synchronized automatically between devices.
+
+## Privacy and data
+
+- There is no backend, cloud account, server database, or third-party AI API. Books and personal notes are not uploaded.
+- Books, passages, reading history, progress, bookmarks, likes, reviews, and Echo history are stored in browser IndexedDB. UI preferences are stored in local browser storage.
+- Clearing browser data, uninstalling the browser, or storage pressure may erase local data. Create full backups regularly.
+- The app stores local data in a browser database named `litreels-local-v1`.
+- Deleting a book also deletes its passages, chapters, original EPUB, progress, bookmarks, likes, reviews, and related exploration records.
+
+## Deploy to iPhone / iPad
+
+Deploy the production build to an HTTPS static host (for example, Cloudflare Pages), then open the site in Safari and choose **Add to Home Screen** from the Share menu. The PWA configuration allows the app to launch in a standalone window. Local data remains tied to that device and browser and is not synchronized automatically.
+
+## Tech stack
+
+- React 19, TypeScript, Vite
+- vite-plugin-pwa (PWA and static asset caching)
+- Dexie / IndexedDB (local persistence)
+- JSZip and browser DOMParser (EPUB parsing and ZIP export)
+- Vitest (tests) and lucide-react (icons)
+
+## Project structure
+
+```text
+src/
+├── App.tsx              # App state, navigation, and primary interactions
+├── Reader.tsx           # Full-text reader
+├── ChapterView.tsx      # Blind chapter reading
+├── EchoPage.tsx         # Text Echoes
+├── Shelf.tsx            # Library, reading progress, and recent explorations
+├── language.tsx         # UI language switching
+├── components/          # Import guide, overview, confirmation dialogs, etc.
+└── lib/                 # EPUB, database, passage, feed, and export logic
+```
+
+## Known limitations
+
+- Only extractable text in EPUBs is processed; DRM is not bypassed. Long chapters may be split into reading units, and footnotes, tables of contents, headers, and footers in complex XHTML may not be filtered accurately.
+- The passage feed does not preserve original images, fonts, or layout. The full reader can display common embedded raster images, but may not fully reproduce complex tables, fixed layouts, vector graphics, or publisher styling. Book scripts are not executed and external resources are not loaded.
+- Poetry line breaks depend on how the EPUB source uses `<br>` and paragraph markup; short lines may become separate passages.
+- Local data depends on browser storage; there is no cloud synchronization. Reviews and likes are private, with no social interactions or push notifications.
