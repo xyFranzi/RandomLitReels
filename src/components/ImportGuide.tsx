@@ -11,7 +11,7 @@ export function FirstBook({busy,pick,drop,anonymous}:ImportProps&{drop:(files:Fi
    <div><Feather size={24}/><i/><i/><i/><MailOpen size={19}/></div>
   </div>
   <h2>{anonymous?t("先读一段，再看是谁写的。"):t("从自己的书架，抽一段文字。")}</h2>
-  <p>{t("导入一本书就能开始。选几位不同作者的作品，还可以凭文风猜作者。")}</p>
+  <p>{t("导入书籍即可开始。选几位不同作者的作品，还可以凭文风猜作者。")}</p>
   <button className="import-drop" data-dragging={dragging} disabled={busy} onClick={pick}
    onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
    onDrop={e=>{e.preventDefault();setDragging(false);if(!busy)drop(Array.from(e.dataTransfer.files));}}>

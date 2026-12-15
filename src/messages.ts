@@ -262,7 +262,7 @@ export const englishMessages = {
   "试试匿名阅读": "Try blind reading",
   "先读一段，再看是谁写的。": "Read first. Guess the author.",
   "从自己的书架，抽一段文字。": "A random passage from your library.",
-  "导入一本书就能开始。选几位不同作者的作品，还可以凭文风猜作者。": "Import one book to start. Add books by different authors to guess who wrote each passage.",
+  "导入书籍即可开始。选几位不同作者的作品，还可以凭文风猜作者。": "Import books to start. Add books by different authors to guess who wrote each passage.",
   "正在导入…": "Importing…",
   "松开即可导入": "Drop to import",
   "也可以把文件拖到这里 ·": "Or drag files here ·",
