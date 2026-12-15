@@ -1,5 +1,6 @@
+import type {Translate} from '../messages';
 import type {Line,Page,Block,NavItem,ParsedBook,Section} from './types';
-function parseXML(text:string):Document {const doc=new DOMParser().parseFromString(text,'application/xml');if(doc.querySelector('parsererror'))throw new Error('EPUB XML 不合法');return doc;}
+function parseXML(text:string,t:Translate):Document {const doc=new DOMParser().parseFromString(text,'application/xml');if(doc.querySelector('parsererror'))throw new Error(t('EPUB XML 不合法'));return doc;}
 function all(doc:Document,tag:string):Element[]{return Array.from(doc.getElementsByTagName('*')).filter(e=>e.localName===tag);}
 function resolve(base:string,rel:string):string {const parts=base.split('/').slice(0,-1);for(const component of decodeURIComponent(rel.split('#')[0]).split('/')){if(!component||component==='.')continue;if(component==='..')parts.pop();else parts.push(component);}return parts.join('/');}
 function textOf(x:Element|undefined):string{return (x?.textContent||'').trim();}
@@ -12,13 +13,13 @@ function target(base:string,href:string){
  const [path,id]=href.split('#');
  return (path?resolve(base,path):base)+(id?'#'+id:'');
 }
-export async function parseEpub(file:File,full=false):Promise<ParsedBook>{
+export async function parseEpub(file:File,full=false,t:Translate=key=>key):Promise<ParsedBook>{
  const {default:JSZip}=await import('jszip');
  const zip=await JSZip.loadAsync(file);
- const read=async(path:string)=>{const entry=zip.file(path);if(!entry)throw new Error('EPUB 缺少 '+path);return await entry.async('text');};
- const container=parseXML(await read('META-INF/container.xml'));
- const opfPath=all(container,'rootfile')[0]?.getAttribute('full-path');if(!opfPath)throw new Error('找不到 OPF');
- const opf=parseXML(await read(opfPath));const meta=all(opf,'metadata')[0];
+ const read=async(path:string)=>{const entry=zip.file(path);if(!entry)throw new Error(t('EPUB 缺少 ')+path);return await entry.async('text');};
+ const container=parseXML(await read('META-INF/container.xml'),t);
+ const opfPath=all(container,'rootfile')[0]?.getAttribute('full-path');if(!opfPath)throw new Error(t('找不到 OPF'));
+ const opf=parseXML(await read(opfPath),t);const meta=all(opf,'metadata')[0];
  const title=textOf(meta&&all(meta.ownerDocument,'title')[0])||file.name.replace(/\.epub$/i,'');
  const author=textOf(meta&&all(meta.ownerDocument,'creator')[0])||'未知作者';
  const manifest=new Map<string,{href:string,type:string}>();
@@ -81,7 +82,7 @@ export async function parseEpub(file:File,full=false):Promise<ParsedBook>{
   }
  }
  const ncx=Array.from(manifest.values()).find(m=>m.type.includes('ncx'));
- if(ncx&&!nav.length){try{const doc=parseXML(await read(ncx.href));for(const n of all(doc,'navPoint')){const label=textOf(all(n.ownerDocument,'navLabel').find(l=>l.parentElement===n)?.getElementsByTagName('text')[0]);const source=Array.from(n.children).find(e=>e.localName==='content')?.getAttribute('src');if(source)nav.push({label,href:target(ncx.href,source)});}}catch{/* Incomplete NCX: spine is authoritative. */}}
+ if(ncx&&!nav.length){try{const doc=parseXML(await read(ncx.href),t);for(const n of all(doc,'navPoint')){const label=textOf(all(n.ownerDocument,'navLabel').find(l=>l.parentElement===n)?.getElementsByTagName('text')[0]);const source=Array.from(n.children).find(e=>e.localName==='content')?.getAttribute('src');if(source)nav.push({label,href:target(ncx.href,source)});}}catch{/* Incomplete NCX: spine is authoritative. */}}
  const parts:Page[]=[];
  for(const page of pages){
   const labels=new Map(nav.filter(n=>n.href.split('#')[0]===page.href).map(n=>[n.href.split('#')[1]||'',n.label]));

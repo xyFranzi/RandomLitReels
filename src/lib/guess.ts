@@ -11,10 +11,10 @@ export function guessPool(books:Book[]){
 export function questionFor(book:Book,pool:ReturnType<typeof guessPool>){
  const author=book.author.trim(),title=book.title.trim();
  if(pool.authors.length>1&&knownAuthor(author)&&pool.authors.includes(author)){
-  return {label:'猜作者',answer:author,options:pool.authors};
+  return {label:'猜作者' as const,answer:author,options:pool.authors};
  }
  if(pool.titles.length>1&&pool.titles.includes(title)){
-  return {label:'猜书名',answer:title,options:pool.titles};
+  return {label:'猜书名' as const,answer:title,options:pool.titles};
  }
  return null;
 }

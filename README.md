@@ -1,6 +1,6 @@
-# 断章取义 · LitReels
+# 断章取义 · RandomLitReels
 
-**独立项目，不含文学日历、日期识别、通知、云端账号或社交网络。** LitReels 将导入的无 DRM EPUB 拆分为自然段落和章节，以 X/Threads 风格的信息流呈现，支持匿名阅读、本地点赞、私人书评、收藏式书评列表及导出。
+**独立项目，不含文学日历、日期识别、通知、云端账号或社交网络。** 「断章取义」将导入的无 DRM EPUB 拆分为自然段落和章节，以 X/Threads 风格的信息流呈现，支持匿名阅读、本地点赞、私人书评、收藏式书评列表及导出。
 
 ## Windows 启动
 
@@ -12,6 +12,10 @@ npm run dev
 ```
 
 打开终端显示的地址（一般 http://localhost:5173）。生产构建：`npm run build`，测试：`npm test`。
+
+## 界面语言
+
+默认中文。在桌面侧栏、手机顶部或阅读器的排版面板点击 English（手机上为 EN）或中文即可切换，选择保存在当前浏览器。书籍原文和个人笔记保持原样。旧版 LitReels 的本地书库和备份仍可使用。
 
 ## 主要交互
 
@@ -59,7 +63,7 @@ React 19 + TypeScript + Vite + vite-plugin-pwa；JSZip + DOMParser 解析 EPUB�
 
 ## 数据注意事项
 
-此工程使用新的数据库 `litreels-local-v1`，**不会读取或改变旧版 Literary Calendar / Between the Days 数据库**；原项目与 LitReels 可以并存。删除书籍会同时删除对应的片段、评论、点赞和 feed 帖子。清理浏览器数据可能丢失全部个人记录，务必定期导出 JSON。
+此工程使用新的数据库 `litreels-local-v1`，**不会读取或改变旧版 Literary Calendar / Between the Days 数据库**；原项目与 RandomLitReels 可以并存。删除书籍会同时删除对应的片段、评论、点赞和 feed 帖子。清理浏览器数据可能丢失全部个人记录，务必定期导出 JSON。
 
 ## 已知限制
 
