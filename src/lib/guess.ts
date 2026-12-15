@@ -1,16 +1,16 @@
 import type {Book} from './types';
 
-const known=(value:string)=>!['','未知作者','佚名','匿名','unknown','anonymous'].includes(value.toLowerCase());
+export const knownAuthor=(value:string)=>!['','未知作者','佚名','匿名','unknown','anonymous'].includes(value.toLowerCase());
 export function guessPool(books:Book[]){
  return {
-  authors:[...new Set(books.map(b=>b.author.trim()).filter(known))],
+  authors:[...new Set(books.map(b=>b.author.trim()).filter(knownAuthor))],
   titles:[...new Set(books.map(b=>b.title.trim()).filter(Boolean))]
  };
 }
 
 export function questionFor(book:Book,pool:ReturnType<typeof guessPool>){
  const author=book.author.trim(),title=book.title.trim();
- if(pool.authors.length>1&&known(author)&&pool.authors.includes(author)){
+ if(pool.authors.length>1&&knownAuthor(author)&&pool.authors.includes(author)){
   return {label:'猜作者',answer:author,options:pool.authors};
  }
  if(pool.titles.length>1&&pool.titles.includes(title)){

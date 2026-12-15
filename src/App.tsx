@@ -8,7 +8,7 @@ import {parseEpub} from './lib/epub';
 import {FirstBook,MoreBooks} from './components/ImportGuide';
 import {Signature} from './components/Signature';
 import {FeedOverview} from './components/FeedOverview';
-import {guessPool} from './lib/guess';
+import {guessPool,knownAuthor} from './lib/guess';
 import {ChapterView} from './ChapterView';
 import {EchoPage} from './EchoPage';
 import type {EchoSeed} from './EchoPage';
@@ -18,7 +18,7 @@ import {REFRESH_SIZE,modes,distinctFragments,drawBatch,toFeedPosts} from './lib/
 import type {RandomStyle} from './lib/feed';
 import {Reader} from './Reader';
 import type {ReaderTarget} from './Reader';
-import {Shelf,Resume,RecentEchoes} from './Shelf';
+import {Shelf,Resume,RecentEchoes,Cover} from './Shelf';
 import './reading.css';
 import type {Book,Progress,Exploration} from './lib/types';
 
@@ -71,6 +71,18 @@ export default function App(){
  const allUnits=useMemo(()=>[...fragments,...chapters],[fragments,chapters]);
  const unitMap=useMemo(()=>new Map(allUnits.map(u=>[u.id,u])),[allUnits]);
  const bookMap=useMemo(()=>new Map(books.map(b=>[b.id,b])),[books]);
+ const [anonymousHue]=useState(()=>Math.random()*360);
+ const anonymousAvatars=useMemo(()=>{
+  const hues=new Map<string,number>();
+  // Assign oldest first so new imports keep existing colors. The golden angle spaces out successive hues.
+  return new Map([...books].reverse().map(book=>{
+   const author=book.author.trim();
+   const key=knownAuthor(author)?`author:${author}`:`book:${book.id}`;
+   const hue=hues.get(key)??(anonymousHue+hues.size*137.508)%360;
+   hues.set(key,hue);
+   return [book.id,{backgroundColor:`hsl(${hue} 58% 85%)`,color:`hsl(${hue} 48% 29%)`}];
+  }));
+ },[books,anonymousHue]);
  const reading=reader&&bookMap.get(reader.id);
  const started=useMemo(()=>books.filter(b=>progress.has(b.id)).sort((a,b)=>progress.get(b.id)!.updatedAt-progress.get(a.id)!.updatedAt),[books,progress]);
  const likedSet=useMemo(()=>new Set(likes.map(l=>l.unitId)),[likes]);
@@ -263,7 +275,8 @@ export default function App(){
   const toggleSource=()=>setRevealed(p=>p.includes(key)?p.filter(x=>x!==key):[...p,key]);
   const context=expanded.includes(key)?contextFor(unit,fragments,2):[];
   return <article className="post" key={key} id={postId?`post-${postId}`:undefined} onMouseUp={()=>onSelect(unit)} onTouchEnd={()=>onSelect(unit)}>
-  {unsigned&&!isRevealed?<div className="avatar quill" aria-hidden="true"><Feather size={21} strokeWidth={1.6}/></div>:
+  {unsigned&&!isRevealed?<div className="avatar" aria-hidden="true" style={anonymousAvatars.get(unit.bookId)}><Feather size={21} strokeWidth={1.6}/></div>:
+  tab==='feed'&&book&&isRevealed?<div className="avatar" aria-hidden="true"><Cover key={book.id} book={book} compact/></div>:
   <div className="avatar" aria-hidden="true" style={{backgroundColor:makeColor(isRevealed?(book?.author||unit.bookId):unit.bookId)}}><UserRound size={23} strokeWidth={1.7}/></div>}
   <div className="post-main"><div className="post-header"><div className="post-identity"><strong>{isRevealed?(book?.author||'未知作者'):unsigned?'未署名':'匿名文字'}</strong>{unit.kind==='chapter'&&<><span>·</span><span>完整阅读</span></>}</div>{anonymous&&!unsigned&&<button className="more" title={isRevealed?'隐藏来源':'查看来源'} onClick={toggleSource}>{isRevealed?<EyeOff size={17}/>:<Eye size={17}/>}</button>}</div>
     <div role={isDetail?undefined:'link'} tabIndex={isDetail?undefined:0}

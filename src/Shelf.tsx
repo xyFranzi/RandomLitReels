@@ -2,11 +2,12 @@ import {useState} from 'react';
 import {ArrowRight,BookOpen,Grid2X2,List,MoreHorizontal,Trash2} from 'lucide-react';
 import type {Book,Progress,Exploration} from './lib/types';
 
-export function Cover({book}:{book:Book}){
+export function Cover({book,compact=false}:{book:Book;compact?:boolean}){
+ const [failed,setFailed]=useState(false);
  const hue=Array.from(book.id).reduce((n,c)=>n+c.charCodeAt(0),0)%360;
- return book.cover&&/^data:image\/(png|jpeg|gif|webp|avif);base64,/.test(book.cover)
-  ?<img className="cover" alt="" src={book.cover}/>
-  :<span className="cover fallback" style={{background:'hsl('+hue+' 18% 36%)'}}><BookOpen size={20}/>{book.title.slice(0,20)}</span>;
+ return !failed&&book.cover&&/^data:image\/(png|jpeg|gif|webp|avif);base64,/.test(book.cover)
+  ?<img className="cover" alt="" src={book.cover} onError={()=>setFailed(true)}/>
+  :<span className="cover fallback" style={{background:'hsl('+hue+' 18% 36%)'}}><BookOpen size={20}/>{!compact&&book.title.slice(0,20)}</span>;
 }
 type Props={books:Book[];progress:Map<string,Progress>;open:(id:string)=>void;remove?:(book:Book)=>void;link?:(id:string)=>void};
 export function Shelf({books,progress,open,remove,link}:Props){
