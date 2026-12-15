@@ -4,7 +4,7 @@ export type UnitKind='paragraph'|'chapter';
 export interface ReadingUnit {
  id:string; bookId:string; kind:UnitKind; sourceHref:string;
  startBlock:number; endBlock:number; title:string; text:string;
- paragraphCount:number; derivedFrom?:string;
+ paragraphCount:number; chapterOrder?:number; derivedFrom?:string;
 }
 export interface SegmentResult {fragments:ReadingUnit[]; chapters:ReadingUnit[]; diagnostics:string[];}
 
@@ -85,7 +85,19 @@ export function segmentBook(parsed:ParsedBook,bookId:string):SegmentResult {
  diagnostics.push(`阅读索引：${fragments.length} 个自然段，${chapters.length} 个完整阅读单元。`);
  if(fragments.length===0)diagnostics.push('没有检测到可读正文；请检查 EPUB 结构或尝试另一版本。');
  if(chapters.length===0)diagnostics.push('没有检测到适合章节阅读的完整单元。');
+ // Sections arrive in EPUB spine order. Preserve it across IndexedDB reads.
+ chapters.forEach((unit,index)=>{unit.chapterOrder=index;});
  return {fragments,chapters,diagnostics};
+}
+
+const naturalOrder=new Intl.Collator('zh-CN',{numeric:true});
+export function chaptersForBook(chapters:ReadingUnit[],bookId:string){
+ const units=chapters.filter(c=>c.bookId===bookId);
+ if(units.every(c=>c.chapterOrder!==undefined)){
+  return units.sort((a,b)=>a.chapterOrder!-b.chapterOrder!);
+ }
+ // Older backups only contain file paths and numeric block offsets.
+ return units.sort((a,b)=>naturalOrder.compare(a.sourceHref,b.sourceHref)||a.startBlock-b.startBlock);
 }
 
 /** Equal probability per book, then equal probability per fragment in that book. */
@@ -104,8 +116,20 @@ const words=(s:string):Set<string>=>{
  for(const group of low.match(/[\u3400-\u9fff]{2,}/g)||[])for(let i=0;i<group.length-1;i++)result.add(group.slice(i,i+2));
  return result;
 };
+export function sharedWords(seed:string,results:ReadingUnit[],limit=6){
+ const terms=words(seed);
+ const hits=new Map<string,number>();
+ for(const result of results)for(const term of words(result.text)){
+  if(terms.has(term)&&!/[的了是着在和也我你他她它有这那不]/.test(term))hits.set(term,(hits.get(term)??0)+1);
+ }
+ return [...hits].sort((a,b)=>b[1]-a[1]).slice(0,limit).map(([term])=>term);
+}
 export function findEchoes(seed:string,items:ReadingUnit[],exceptId?:string,limit=15):ReadingUnit[]{
- const terms=words(seed);const scores=items.filter(x=>x.id!==exceptId).map(item=>{
+ const terms=words(seed);
+ const literal=seed.trim().toLowerCase();
+ if(!literal)return [];
+ const scores=items.filter(x=>x.id!==exceptId).map(item=>{
+  if(!terms.size)return {item,score:item.text.toLowerCase().includes(literal)?1:0};
   const target=words(item.text);let overlap=0;for(const w of terms)if(target.has(w))overlap++;
   const score=overlap/Math.sqrt(Math.max(terms.size,1)*Math.max(target.size,1));
   return {item,score};

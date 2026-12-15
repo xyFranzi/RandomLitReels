@@ -1,28 +1,35 @@
 import Dexie,{type Table} from 'dexie';
-import type {Book} from './types';
+import type {Book,Progress,Mark,Exploration} from './types';
 import type {ReadingUnit} from './fragments';
 
 export interface FeedPost {id:string;unitId:string;createdAt:number}
-export interface Review {id:string;unitId:string;body:string;createdAt:number;updatedAt:number}
+export interface Review {quote?:string;id:string;unitId:string;body:string;createdAt:number;updatedAt:number}
 export interface Like {unitId:string;createdAt:number}
 
 class LitReelsDb extends Dexie {
  books!:Table<Book,string>;fragments!:Table<ReadingUnit,string>;chapters!:Table<ReadingUnit,string>;
  posts!:Table<FeedPost,string>;likes!:Table<Like,string>;reviews!:Table<Review,string>;
+ originals!:Table<{id:string;file:Blob},string>;
+ progress!:Table<Progress,string>;
+ marks!:Table<Mark,string>;
+ explorations!:Table<Exploration,string>;
  constructor(){super('litreels-local-v1');this.version(1).stores({
   books:'id,importedAt',fragments:'id,bookId,[bookId+sourceHref]',chapters:'id,bookId',
   posts:'id,createdAt,unitId',likes:'unitId',reviews:'id,unitId,createdAt'
- });}
+ });
+ this.version(2).stores({originals:'id',progress:'bookId,updatedAt',marks:'id,bookId',explorations:'id,updatedAt,bookId'});
+ }
 }
 export const db=new LitReelsDb();
-export async function saveBook(book:Book,fragments:ReadingUnit[],chapters:ReadingUnit[]){
- await db.transaction('rw',db.books,db.fragments,db.chapters,async()=>{
+export async function saveBook(book:Book,fragments:ReadingUnit[],chapters:ReadingUnit[],file:File){
+ await db.transaction('rw',[db.books,db.fragments,db.chapters,db.originals],async()=>{
+  await db.originals.put({id:book.id,file});
   await db.books.put(book);await db.fragments.where('bookId').equals(book.id).delete();
   await db.chapters.where('bookId').equals(book.id).delete();
   await db.fragments.bulkPut(fragments);await db.chapters.bulkPut(chapters);
  });
 }
-export async function removeBook(id:string){await db.transaction('rw',[db.books,db.fragments,db.chapters,db.posts,db.likes,db.reviews],async()=>{
+export async function removeBook(id:string){await db.transaction('rw',db.tables,async()=>{
  const ids=(await db.fragments.where('bookId').equals(id).primaryKeys()) as string[];
  const chapterIds=(await db.chapters.where('bookId').equals(id).primaryKeys()) as string[];
  const allIds=[...ids,...chapterIds];
@@ -30,17 +37,52 @@ export async function removeBook(id:string){await db.transaction('rw',[db.books,
  await db.posts.where('unitId').anyOf(ids).delete();
  await db.likes.bulkDelete(allIds);
  await db.reviews.where('unitId').anyOf(allIds).delete();
+ await db.originals.delete(id);
+ await db.progress.delete(id);
+ await db.marks.where('bookId').equals(id).delete();
+ await db.explorations.where('bookId').equals(id).delete();
  await db.books.delete(id);
  });}
-export async function backup(){return {app:'LitReels',version:1,createdAt:new Date().toISOString(),books:await db.books.toArray(),fragments:await db.fragments.toArray(),chapters:await db.chapters.toArray(),posts:await db.posts.toArray(),likes:await db.likes.toArray(),reviews:await db.reviews.toArray()};}
+function encode(file:Blob){
+ return new Promise<string>((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+  reader.onerror=()=>reject(reader.error);
+  reader.readAsDataURL(file);
+ });
+}
+export async function backup(){
+ const data:Record<string,unknown>={app:'LitReels',version:2,createdAt:Date.now()};
+ await db.transaction('r',db.tables,async()=>{
+  for(const table of db.tables)data[table.name]=await table.toArray();
+ });
+ const originals=data.originals as {id:string;file:Blob}[];
+ data.originals=await Promise.all(originals.map(async row=>({id:row.id,file:await encode(row.file)})));
+ return data;
+}
 export async function restore(data:unknown){
  if(!data||typeof data!=='object')throw new Error('不是有效的 LitReels 备份');
  const d=data as Record<string,unknown>;
- if(d.app!=='LitReels'||d.version!==1||!['books','fragments','chapters','posts','likes','reviews'].every(k=>Array.isArray(d[k])))throw new Error('备份版本或内容不正确');
- await db.transaction('rw',[db.books,db.fragments,db.chapters,db.posts,db.likes,db.reviews],async()=>{
-  await Promise.all([db.books.clear(),db.fragments.clear(),db.chapters.clear(),db.posts.clear(),db.likes.clear(),db.reviews.clear()]);
-  await db.books.bulkPut(d.books as Book[]);await db.fragments.bulkPut(d.fragments as ReadingUnit[]);
-  await db.chapters.bulkPut(d.chapters as ReadingUnit[]);await db.posts.bulkPut(d.posts as FeedPost[]);
-  await db.likes.bulkPut(d.likes as Like[]);await db.reviews.bulkPut(d.reviews as Review[]);
+ const required=d.version===1?['books','fragments','chapters','posts','likes','reviews']:db.tables.map(t=>t.name);
+ if(d.app!=='LitReels'||(d.version!==1&&d.version!==2)||!required.every(k=>Array.isArray(d[k])))throw new Error('备份版本或内容不正确');
+ const files=d.version===1?[]:(d.originals as {id:string;file:string}[]).map(row=>({
+  id:row.id,file:new Blob([Uint8Array.from(atob(row.file),c=>c.charCodeAt(0))],{type:'application/epub+zip'})
+ }));
+ await db.transaction('rw',db.tables,async()=>{
+  for(const table of db.tables){
+   await table.clear();
+   if(required.includes(table.name))await table.bulkPut(table.name==='originals'?files:d[table.name] as unknown[]);
+  }
+ });
+}
+export async function rememberEcho(seed:string,exclude?:string,bookId?:string){
+ return db.transaction('rw',db.explorations,async()=>{
+  const all=await db.explorations.orderBy('updatedAt').reverse().toArray();
+  const old=all.find(x=>x.seed===seed&&x.exclude===exclude);
+  const item={id:old?.id??crypto.randomUUID(),seed,exclude,bookId,updatedAt:Date.now()};
+  await db.explorations.put(item);
+  const next=[item,...all.filter(x=>x.id!==item.id)];
+  await db.explorations.bulkDelete(next.slice(30).map(x=>x.id));
+  return next.slice(0,30);
  });
 }
