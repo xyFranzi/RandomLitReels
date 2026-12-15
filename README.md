@@ -15,7 +15,9 @@ npm install
 npm run dev
 ```
 
-打开终端显示的地址（一般 http://localhost:5173）。生产构建：`npm run build`，测试：`npm test`。
+打开终端显示的地址（一般 http://localhost:5173）。
+
+生产构建：`npm run build`，测试：`npm test`。
 
 ## 界面语言
 
