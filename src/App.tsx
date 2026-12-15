@@ -3,7 +3,10 @@ import type {ReactNode} from 'react';
 import {ArrowDown,ArrowLeft,ArrowRight,Book as ClosedBook,BookOpen,SlidersHorizontal,ChevronDown,Compass,Download,Eye,EyeOff,Feather,Heart,Mail,BookPlus,LibraryBig,MessageCircle,UserRound,Moon,Monitor,RefreshCw,Search,Send,Shuffle,Sun,Trash2,Upload,X} from 'lucide-react';
 import {db,saveBook,removeBook,backup,restore,rememberEcho} from './lib/db';
 import type {FeedPost,Like,Review} from './lib/db';
-import {saveDownload,reviewMarkdown} from './lib/export';
+import {liveQuery} from 'dexie';
+import type {Mark} from './lib/types';
+import {favoritesOf} from './lib/favorites';
+import {saveDownload,groupNotes,notesMarkdown,notesZip} from './lib/export';
 import {parseEpub} from './lib/epub';
 import {FirstBook,MoreBooks} from './components/ImportGuide';
 import {Signature} from './components/Signature';
@@ -29,12 +32,12 @@ const cleanSelected=(s:string)=>s.replace(/\s+/g,' ').trim().slice(0,100);
 function parseSaved<T>(key:string,fallback:T):T{try{const x=localStorage.getItem(key);return x?JSON.parse(x) as T:fallback;}catch{return fallback;}}
 function makeColor(id:string){let n=2166136261;for(const c of id)n=Math.imul(n^c.charCodeAt(0),16777619)>>>0;const hues=[18,26,34,42,50,58,330,345],hue=hues[n%hues.length],saturation=22+(n>>>8)%10,lightness=82+(n>>>16)%6;return `hsl(${hue} ${saturation}% ${lightness}%)`;}
 const themeOptions=[
- ['light','日间',Sun],['soft','柔灰',BookOpen],['dark','夜间',Moon],['system','跟随系统',Monitor]
+ ['light','日间',Sun],['dark','夜间',Moon],['system','跟随系统',Monitor]
 ] as const;
 type Theme=typeof themeOptions[number][0];
 function getSavedTheme():Theme{
  const saved=parseSaved<string|null>('lr-theme',null);
- if(saved==='paper'||saved==='green')return 'soft';
+ if(saved==='paper'||saved==='green'||saved==='soft')return 'light';
  return themeOptions.find(([value])=>value===saved)?.[0]??(parseSaved('lr-dark',false)?'dark':'light');
 }
 export default function App(){
@@ -96,6 +99,12 @@ export default function App(){
  const reading=reader&&bookMap.get(reader.id);
  const started=useMemo(()=>books.filter(b=>progress.has(b.id)).sort((a,b)=>progress.get(b.id)!.updatedAt-progress.get(a.id)!.updatedAt),[books,progress]);
  const likedSet=useMemo(()=>new Set(likes.map(l=>l.unitId)),[likes]);
+ const [marks,setMarks]=useState<Mark[]>([]);
+ useEffect(()=>{
+  const subscription=liveQuery(()=>db.marks.toArray()).subscribe(setMarks);
+  return ()=>subscription.unsubscribe();
+ },[]);
+ const favorites=useMemo(()=>favoritesOf(likes,marks),[likes,marks]);
  const enabledBooks=useMemo(()=>books.filter(b=>!enabled.includes(b.id)),[enabled,books]);
  const guessing=useMemo(()=>guessPool(enabledBooks),[enabledBooks]);
  const pool=useMemo(()=>fragments.filter(u=>!enabled.includes(u.bookId)),[fragments,enabled]);
@@ -223,10 +232,11 @@ export default function App(){
   const choices=chapterPool.filter(u=>u.id!==chapter?.id);
   if(choices.length)navigateChapter(choices[Math.floor(Math.random()*choices.length)]);
  };
- const openReader=(id:string,unit?:string)=>{
+ const openReader=(id:string,unit?:string,markId?:string)=>{
   savePosition();
-  history.pushState({tab,reader:{id}},'');
-  setReader({id,unit});setSelected('');setNotice('');setThemeMenuOpen(false);
+  history.pushState({tab:'reading',reader:{id}},'');
+  setTab('reading');setDetailId(null);setFiltersOpen(false);setSearchOpen(false);setEcho(null);
+  setReader({id,unit,markId});setSelected('');setNotice('');setThemeMenuOpen(false);
   pendingScroll.current=0;
  };
  const linkFile=(id:string)=>{if(!busy){relinkId.current=id;linkRef.current?.click();}};
@@ -316,7 +326,7 @@ export default function App(){
  const refreshFeed=async()=>{
   if(processing.current)return;
   const first=feedItems[0]?.id;
-  const head=document.querySelector('.sticky-head')!.getBoundingClientRect().bottom;
+  const head=document.querySelector('.sticky-head')?.getBoundingClientRect().bottom??0;
   const visible=Array.from(document.querySelectorAll<HTMLElement>('.post[id]')).find(el=>el.getBoundingClientRect().bottom>head);
   const anchor=visible?.id.slice(5)??first;
   const offset=visible?Math.max(0,head-visible.getBoundingClientRect().top):0;
@@ -331,11 +341,27 @@ export default function App(){
   const head=document.querySelector('.sticky-head')!.getBoundingClientRect().bottom;
   if(el)window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-head+(anchor?boundary.offset:0)-8,behavior:'instant'});
  };
- const exportReviews=(format:'md'|'json')=>{
-  const all=reviews.map(r=>({review:r,unit:unitMap.get(r.unitId),book:unitMap.get(r.unitId)&&bookMap.get(unitMap.get(r.unitId)!.bookId)}));
-  if(format==='md')saveDownload('LitReels-我的书评.md',reviewMarkdown(reviews,allUnits,books),'text/markdown;charset=utf-8');
-  else saveDownload('LitReels-我的书评.json',JSON.stringify({exportedAt:new Date().toISOString(),reviews:all},null,2),'application/json');
+ const [includeBoth,setIncludeBoth]=useState(false);
+ const [exporting,setExporting]=useState(false);
+ const exportNotes=async(format:'md'|'zip'|'json')=>{
+  setExporting(true);
+  try{
+   if(format==='json'){
+    const all=reviews.map(review=>{
+     const unit=unitMap.get(review.unitId);
+     return {review,unit,book:unit&&bookMap.get(unit.bookId)};
+    });
+    saveDownload('LitReels-我的书评.json',JSON.stringify({exportedAt:new Date().toISOString(),reviews:all},null,2),'application/json');
+    return;
+   }
+   const groups=groupNotes(includeBoth||reviewSubtab==='notes'?reviews:[],includeBoth||reviewSubtab==='likes'?favorites:[],unitMap,bookMap);
+   const name=includeBoth?'阅读笔记':reviewSubtab==='notes'?'我的书评':'我的喜欢';
+   if(format==='zip')saveDownload('断章取义-'+name+'.zip',await notesZip(groups),'application/zip');
+   else saveDownload('断章取义-'+name+'.md','# '+name+'\n\n'+notesMarkdown(groups),'text/markdown;charset=utf-8');
+  }catch{setNotice('导出失败，请重试。');}
+  finally{setExporting(false);}
  };
+ const emptyExport=includeBoth?!reviews.length&&!favorites.length:reviewSubtab==='notes'?!reviews.length:!favorites.length;
  const anonymousButton=<button className="source-toggle" title={anonymous?'显示作者和书名':'切换到匿名阅读'} aria-pressed={anonymous} onClick={()=>{setAnonymous(v=>!v);setRevealed([]);}}>
   {anonymous?<EyeOff size={16}/>:<Eye size={16}/>}{anonymous?'匿名中':tab==='feed'?'匿名阅读':'显示作者'}
  </button>;
@@ -380,8 +406,30 @@ export default function App(){
    if(file&&id)void onImport([file],id);
   }}/>
  </>;
+ const favoriteList=()=>favorites.map(item=>{
+  if('unitId' in item){
+   const unit=unitMap.get(item.unitId);
+   return unit&&<div className="liked-item" key={unit.id}>{card(unit,'liked-'+unit.id)}</div>;
+  }
+  const m=item.mark,book=bookMap.get(m.bookId);
+  if(!book)return null;
+  const read=()=>openReader(book.id,undefined,m.id);
+  return <article className="post" key={'excerpt-'+m.id}>
+   <div className="avatar" aria-hidden="true"><Cover book={book} compact/></div>
+   <div className="post-main">
+    <div className="post-identity"><strong>{book.author||'未知作者'}</strong></div>
+    <div className="post-text" role="link" tabIndex={0} onClick={()=>{if(window.getSelection()?.isCollapsed!==false)read();}} onKeyDown={e=>{if(e.key==='Enter')read();}}>{m.text}</div>
+    <div className="book-line"><BookOpen size={13}/>《{book.title}》 · {m.title}</div>
+    <div className="post-actions">
+     <button className="liked" aria-label="取消喜欢" onClick={()=>void db.marks.delete(m.id).catch(()=>setNotice('取消喜欢失败'))}><Heart size={18} fill="currentColor"/>已喜欢</button>
+     <button onClick={read}><BookOpen size={18}/>查看原文</button>
+     <button onClick={()=>openEcho(m.text)}><Compass size={18}/>回声</button>
+    </div>
+   </div>
+  </article>;
+ });
  const toast=notice&&<div className="toast" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="关闭消息"><X size={15}/></button></div>;
- if(reader&&reading)return <>
+ const openBook=reader&&reading?(
   <Reader key={reading.id+String(reading.original)} book={reading} units={allUnits} target={reader} initial={progress.get(reader.id)}
    update={updateProgress} echo={openEcho} relink={()=>linkFile(reader.id)}
    review={async(unit,quote,body)=>{
@@ -389,8 +437,7 @@ export default function App(){
     setReviews(await db.reviews.toArray());
    }}
    themes={themeOptions.map(([value,label,Icon])=><button key={value} aria-pressed={theme===value} onClick={()=>chooseTheme(value)}><span className="theme-sample" data-theme={value} aria-hidden="true"><Icon size={15}/></span>{label}</button>)}/>
-  {filePicker}{toast}
- </>;
+ ):null;
  const resume=started.length>0&&<Resume book={started[0]} p={progress.get(started[0].id)!} open={()=>openReader(started[0].id)}/>;
  const exportLibrary=async()=>{
   try{saveDownload('LitReels-完整备份.json',JSON.stringify(await backup()),'application/json');}
@@ -402,13 +449,13 @@ export default function App(){
  const recentList=<RecentEchoes items={recent} open={(s,id)=>openEcho(s,id,[])} clear={async()=>{
   if(confirm('清空最近探索记录？')){await db.explorations.clear();setRecent([]);}
  }}/>;
- return <div className="layout">
-  <aside className="sidebar"><div className="sidebar-inner"><button className="wordmark" onClick={()=>changeTab('feed')} aria-label="LitReels 首页"><span className="logo-mark">L</span><span>LitReels</span></button>
+ return <div className={openBook?'layout book-open':'layout'}>
+  <aside className="sidebar"><div className="sidebar-inner"><button className="wordmark" onClick={()=>changeTab('feed')} aria-label="断章取义 首页"><span className="logo-mark">L</span><span>断章取义</span></button>
     <nav className="left-nav" aria-label="主导航">
-     <Nav selected={tab==='feed'} label="文段盲盒" icon={<Mail/>} onClick={()=>changeTab('feed')}/>
+     <Nav selected={tab==='feed'} label="片段漫游" icon={<Mail/>} onClick={()=>changeTab('feed')}/>
      <Nav selected={tab==='chapter'} label="盲读章节" icon={<ClosedBook/>} onClick={()=>changeTab('chapter')}/>
      <Nav selected={tab==='echo'} label="文字回声" icon={<Compass/>} onClick={()=>changeTab('echo')}/>
-     <Nav selected={tab==='reading'} label="阅读中" icon={<BookOpen/>} onClick={()=>changeTab('reading')}/>
+     <Nav selected={tab==='reading'} label="读整本" icon={<BookOpen/>} onClick={()=>changeTab('reading')}/>
      <hr/>
      <Nav selected={tab==='library'} label="我的书架" icon={<LibraryBig/>} onClick={()=>changeTab('library')}/>
      <Nav selected={tab==='reviews'&&reviewSubtab==='likes'} label="我的喜欢" icon={<Heart/>} onClick={()=>{setReviewSubtab('likes');changeTab('reviews');}}/>
@@ -417,6 +464,7 @@ export default function App(){
    {books.length>0&&<button className="side-compose" onClick={()=>void refreshFeed()} disabled={!pool.length||busy}><Shuffle size={18}/> 给我一点文字</button>}
   <div className="sidebar-foot">{renderThemePicker('sidebar')}<small>仅供个人使用 · Local-first</small></div>
   </div></aside>
+  {openBook??<>
     <main className="timeline">{detail?<><header className="sticky-head detail-head">
     <button aria-label="返回" onClick={()=>history.back()}><ArrowLeft size={21}/></button><strong>{detail.kind==='chapter'?'章节详情':'片段详情'}</strong>
    </header>
@@ -441,7 +489,7 @@ export default function App(){
   </>:<>
    <header className="sticky-head">
     {tab==='echo'&&echo&&history.state?.fromEchoLink&&<button className="back-echo" aria-label="返回" onClick={()=>history.back()}><ArrowLeft size={20}/></button>}
-    <strong>{tab==='reading'?'阅读中':tab==='feed'?'文段盲盒':tab==='echo'?'文字回声':tab==='chapter'?'盲读章节':tab==='reviews'?(reviewSubtab==='likes'?'我的喜欢':'我的书评'):'我的书架'}</strong>
+    <strong>{tab==='reading'?'读整本':tab==='feed'?'片段漫游':tab==='echo'?'文字回声':tab==='chapter'?'盲读章节':tab==='reviews'?(reviewSubtab==='likes'?'我的喜欢':'我的书评'):'我的书架'}</strong>
     <div className="head-actions">
      {(tab==='chapter'||tab==='feed')&&anonymousButton}
      {tab==='feed'&&<button aria-label="搜索片段" aria-expanded={searchOpen} onClick={()=>{window.scrollTo({top:0,behavior:'instant'});setSearchOpen(v=>!v);setQuery('');setFiltersOpen(false);}}><Search size={19}/></button>}
@@ -504,9 +552,21 @@ export default function App(){
    })}<div className="load-more" ref={bottomRef}><button onClick={()=>void generate('older',6)}><ArrowDown size={16}/> 继续往下读旧片段</button><small>刷新只在顶部增加新内容，不删除你读过的片段</small></div></>}
   </>}
 
-  {tab==='reviews'&&<><div className="reviews-header"><div><h2>写给文字的回信</h2><p>这些评论不会发布到互联网。它们只属于你。</p></div><div className="export-actions"><button onClick={()=>exportReviews('md')}><Download size={15}/> Markdown</button><button onClick={()=>exportReviews('json')}>JSON</button></div></div><div className="feed-tabs"><button className={reviewSubtab==='notes'?'current':''} onClick={()=>setReviewSubtab('notes')}>我的书评 · {reviews.length}</button><button className={reviewSubtab==='likes'?'current':''} onClick={()=>setReviewSubtab('likes')}>喜欢的文字 · {likes.length}</button></div>{reviewSubtab==='notes'?(reviews.length?[...reviews].sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const u=unitMap.get(r.unitId),b=u&&lookup(u);return <article className="review-item" key={r.id}><div className="review-top"><strong>{b?.title||'已删除的书籍'}</strong><time>{textDate(r.createdAt)}</time></div><div className="review-quote">{r.quote||u?.text.slice(0,180)||'原文已删除'}{!r.quote&&u&&u.text.length>180?'…':''}</div>{editing===r.id?<div className="composer"><textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={5}/><div className="composer-bottom"><button onClick={()=>setEditing(null)}>取消</button><button className="pill primary" onClick={()=>{if(u)void submitReview(u);else setNotice('原文已删除，无法编辑');}}>保存修改</button></div></div>:<p className="review-body">{r.body}</p>}<div className="review-footer"><button onClick={()=>{if(u)openDetail(u);}}>查看原文</button><button onClick={()=>{setEditing(r.id);setDraft(r.body);}}>编辑</button><button className="danger" onClick={()=>void removeReview(r)}><Trash2 size={15}/> 删除</button></div></article>;}):<Empty icon={<MessageCircle/>} title="还没有书评" text="读到让你停下来的段落，就像在社交软件下留言那样写下想法。" action="打开文段盲盒" onClick={()=>changeTab('feed')}/>):(likes.length?likes.map(l=>{const u=unitMap.get(l.unitId);return u?<div className="liked-item" key={l.unitId}>{card(u,`liked-${u.id}`)}</div>:null;}):<Empty icon={<Heart/>} title="还没有喜欢的文字" text="你点过喜欢的段落，会在这里重新出现。" action="打开文段盲盒" onClick={()=>changeTab('feed')}/>)}</>}
+  {tab==='reviews'&&<><div className="reviews-header"><div><h2>写给文字的回信</h2><p>这些评论不会发布到互联网。它们只属于你。</p></div></div>
+   <details className="note-export">
+    <summary><Download size={16}/>导出笔记</summary>
+    <label><input type="checkbox" checked={includeBoth} onChange={e=>setIncludeBoth(e.target.checked)}/>同时导出书评和喜欢</label>
+    <p>{includeBoth?'书评和喜欢':reviewSubtab==='notes'?'仅我的书评':'仅我的喜欢'} · 导出文件包含书名和作者，匿名阅读时也会显示。</p>
+    <div className="export-actions">
+     <button disabled={exporting||emptyExport} onClick={()=>void exportNotes('md')}>合为一篇 (.md)</button>
+     <button disabled={exporting||emptyExport} onClick={()=>void exportNotes('zip')}>每本书一篇 (.zip)</button>
+     {reviewSubtab==='notes'&&!includeBoth&&<button disabled={exporting||!reviews.length} onClick={()=>void exportNotes('json')}>书评 JSON</button>}
+    </div>
+    <p>Notion 和 Obsidian 都支持 Markdown。按书导出时，Notion 可直接导入 ZIP，Obsidian 可解压后拖入笔记库。</p>
+   </details>
+   <div className="feed-tabs"><button className={reviewSubtab==='notes'?'current':''} onClick={()=>setReviewSubtab('notes')}>我的书评 · {reviews.length}</button><button className={reviewSubtab==='likes'?'current':''} onClick={()=>setReviewSubtab('likes')}>喜欢的文字 · {favorites.length}</button></div>{reviewSubtab==='notes'?(reviews.length?[...reviews].sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const u=unitMap.get(r.unitId),b=u&&lookup(u);return <article className="review-item" key={r.id}><div className="review-top"><strong>{b?.title||'已删除的书籍'}</strong><time>{textDate(r.createdAt)}</time></div><div className="review-quote">{r.quote||u?.text.slice(0,180)||'原文已删除'}{!r.quote&&u&&u.text.length>180?'…':''}</div>{editing===r.id?<div className="composer"><textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={5}/><div className="composer-bottom"><button onClick={()=>setEditing(null)}>取消</button><button className="pill primary" onClick={()=>{if(u)void submitReview(u);else setNotice('原文已删除，无法编辑');}}>保存修改</button></div></div>:<p className="review-body">{r.body}</p>}<div className="review-footer"><button onClick={()=>{if(u)openDetail(u);}}>查看原文</button><button onClick={()=>{setEditing(r.id);setDraft(r.body);}}>编辑</button><button className="danger" onClick={()=>void removeReview(r)}><Trash2 size={15}/> 删除</button></div></article>;}):<Empty icon={<MessageCircle/>} title="还没有书评" text="读到让你停下来的段落，就像在社交软件下留言那样写下想法。" action="打开片段漫游" onClick={()=>changeTab('feed')}/>):(favorites.length?favoriteList():<Empty icon={<Heart/>} title="还没有喜欢的文字" text="你点过喜欢的段落，会在这里重新出现。" action="打开片段漫游" onClick={()=>changeTab('feed')}/>)}</>}
   {tab==='library'&&<><div className="library-head"><div><h2>你的书架</h2><p>导入无 DRM 的 EPUB，点击封面开始阅读。</p></div><button className="pill primary" disabled={busy} onClick={pickBooks}><Upload size={17}/> {busy?'导入中':'导入 EPUB'}</button></div><div className="library-actions"><button onClick={exportLibrary}><Download size={16}/> 备份全部数据</button><button onClick={()=>restoreRef.current?.click()}>恢复 LitReels 备份</button></div>{!books.length?<Empty icon={<LibraryBig/>} title="一本书，也可以开始" text="像卡夫卡日记、加缪手记和碎片化散文都可以直接导入。目录、脚注和页码会尽量过滤。" action="选择 EPUB" onClick={pickBooks}/>:<Shelf books={books} progress={progress} open={openReader} remove={remove} link={linkFile}/>}
-   <div className="library-note"><strong>关于本地存储</strong><p>原书、进度、书签、划线、回声历史和书评保存在浏览器的 IndexedDB。换手机、清除网站数据或切换浏览器都可能丢失记录。建议定期备份；恢复备份将替换当前 LitReels 数据。</p></div></>}
+   <div className="library-note"><strong>关于本地存储</strong><p>原书、进度、书签、喜欢、回声历史和书评保存在浏览器的 IndexedDB。换手机、清除网站数据或切换浏览器都可能丢失记录。建议定期备份；恢复备份将替换当前 LitReels 数据。</p></div></>}
   </>}
   <div className="mobile-spacer"/>
   </main>
@@ -533,7 +593,7 @@ export default function App(){
     <button disabled={busy} onClick={pickBooks}><Upload size={15}/>导入 EPUB</button>
     <button onClick={()=>void exportLibrary()}><Download size={15}/>备份全部数据</button>
    </div>:<>
-    {tab==='feed'&&<FeedOverview books={books.length} fragments={fragments.length} reviews={reviews.length} likes={likes.length}
+    {tab==='feed'&&<FeedOverview books={books.length} fragments={fragments.length} reviews={reviews.length} likes={favorites.length}
      anonymous={feedAnonymous} start={()=>{setFeedRevealed([]);setFeedAnonymous(true);}}
      library={()=>changeTab('library')} notes={()=>{setReviewSubtab('notes');changeTab('reviews');}}
      favorites={()=>{setReviewSubtab('likes');changeTab('reviews');}}/>}
@@ -541,7 +601,8 @@ export default function App(){
     <RecentEchoes items={recent.slice(0,5)} open={(s,id)=>openEcho(s,id,[])}/>
    </>}
   </div></aside>
-    <nav className="mobile-nav"><button className={tab==='feed'?'active':''} onClick={()=>changeTab('feed')}><Mail size={21}/><span>盲盒</span></button><button className={tab==='chapter'?'active':''} onClick={()=>changeTab('chapter')}><ClosedBook size={21}/><span>盲读</span></button><button className={tab==='echo'?'active':''} onClick={()=>changeTab('echo')}><Compass size={21}/><span>回声</span></button><button className={tab==='reading'?'active':''} onClick={()=>changeTab('reading')}><BookOpen size={21}/><span>阅读</span></button><button className={tab==='library'||tab==='reviews'?'active':''} onClick={()=>changeTab('library')}><LibraryBig size={21}/><span>我的</span></button></nav>
+  </>}
+    <nav className="mobile-nav"><button className={tab==='feed'?'active':''} onClick={()=>changeTab('feed')}><Mail size={21}/><span>片段漫游</span></button><button className={tab==='chapter'?'active':''} onClick={()=>changeTab('chapter')}><ClosedBook size={21}/><span>盲读</span></button><button className={tab==='echo'?'active':''} onClick={()=>changeTab('echo')}><Compass size={21}/><span>回声</span></button><button className={tab==='reading'?'active':''} onClick={()=>changeTab('reading')}><BookOpen size={21}/><span>读整本</span></button><button className={tab==='library'||tab==='reviews'?'active':''} onClick={()=>changeTab('library')}><LibraryBig size={21}/><span>我的</span></button></nav>
   {selected&&<div className="selection-dock"><span>“{selected.slice(0,27)}{selected.length>27?'…':''}”</span><button onClick={()=>openEcho(selected,selectionUnit)}>寻找回声 <ArrowRight size={15}/></button><button aria-label="关闭" onClick={()=>setSelected('')}><X size={15}/></button></div>}
   {toast}{filePicker}
   <input type="file" hidden ref={restoreRef} accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f&&confirm('恢复备份将替换本机所有藏书、进度和笔记，确认继续？'))void (async()=>{try{await restore(JSON.parse(await f.text()));await refreshData();setNotice('备份恢复完成');}catch(err){setNotice(`恢复失败：${String(err)}`)}finally{if(restoreRef.current)restoreRef.current.value='';}})();}}/>

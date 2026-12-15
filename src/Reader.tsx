@@ -1,22 +1,26 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,Bookmark,BookMarked,Compass,Highlighter,List,MessageCircle,Search,Trash2,X} from 'lucide-react';
+import {ArrowLeft,ArrowRight,Bookmark,BookMarked,Compass,Heart,List,MessageCircle,Search,Trash2,X} from 'lucide-react';
+import {sameExcerpt} from './lib/favorites';
 import {db} from './lib/db';
 import {parseEpub} from './lib/epub';
 import {legacyPages,reanchor,locate,searchBook,splitHighlight} from './lib/reader';
 import type {Book,Page,Place,Progress,Mark} from './lib/types';
 import type {ReadingUnit} from './lib/fragments';
 
-export type ReaderTarget={id:string;unit?:string};
+export type ReaderTarget={id:string;unit?:string;markId?:string};
 type Props={
  book:Book;units:ReadingUnit[];target:ReaderTarget;initial?:Progress;
  update:(p:Progress)=>void;echo:(seed:string,id?:string)=>void;
  review:(unit:ReadingUnit,quote:string,body:string)=>Promise<void>;
  themes:React.ReactNode;relink:()=>void;
 };
-type Panel='目录'|'全书搜索'|'书签与划线'|'排版'|'写书评';
-const defaults={font:'Georgia, "Songti SC", SimSun, serif',size:19,height:1.95,width:680};
+type Panel='目录'|'全书搜索'|'书签与喜欢'|'排版'|'写书评';
+const defaults={font:'"Noto Serif SC", "Songti SC", SimSun, serif',size:18,height:2,width:620};
 function preferences(){
- try{return {...defaults,...JSON.parse(localStorage.getItem('lr-layout')||'{}')} as typeof defaults;}
+ try{
+  const saved={...defaults,...JSON.parse(localStorage.getItem('lr-layout')||'{}')} as typeof defaults;
+  return {...saved,width:Math.min(defaults.width,saved.width)};
+ }
  catch{return defaults;}
 }
 export function Reader(props:Props){
@@ -44,7 +48,7 @@ export function Reader(props:Props){
   load().catch(e=>{if(active)setError(String(e));});
   return ()=>{active=false;};
  },[book,units]);
- if(!pages)return <div className="empty"><p>{error||'正在打开《'+book.title+'》…'}</p><button className="outline" onClick={()=>history.back()}>返回</button>{error&&<button className="outline" onClick={props.relink}>重新关联 EPUB</button>}</div>;
+ if(!pages)return <main className="timeline empty"><p>{error||'正在打开《'+book.title+'》…'}</p><button className="outline" onClick={()=>history.back()}>返回</button>{error&&<button className="outline" onClick={props.relink}>重新关联 EPUB</button>}</main>;
  return <Reading {...props} initial={start} pages={pages} original={original} marks={marks} setMarks={setMarks}/>;
 }
 
@@ -52,8 +56,10 @@ function Reading({book,units,target,initial,update,echo,review,themes,relink,pag
  pages:Page[];original:boolean;marks:Mark[];setMarks:(m:Mark[])=>void
 }){
  const local=useMemo(()=>units.filter(u=>u.bookId===book.id),[units,book.id]);
- const [place,setPlace]=useState<Place>(()=>{
+ const [place,setPlace]=useState<Place & {start?:number}>(()=>{
   const unit=local.find(u=>u.id===target.unit);
+  const excerpt=target.markId&&marks.find(m=>m.id===target.markId);
+  if(excerpt&&pages[excerpt.page]?.lines[excerpt.line])return excerpt;
   const from=unit&&locate(pages,unit.sourceHref,unit.startBlock);
   return from??(initial&&pages[initial.page]?.lines[initial.line]?initial:{page:0,line:0});
  });
@@ -67,6 +73,10 @@ function Reading({book,units,target,initial,update,echo,review,themes,relink,pag
  const scroller=useRef<HTMLDivElement>(null);
  const article=useRef<HTMLElement>(null);
  const page=pages[place.page];
+ const tocActive=useRef<HTMLButtonElement>(null);
+ useLayoutEffect(()=>{
+  if(!panel||panel==='目录')tocActive.current?.scrollIntoView({block:'center',behavior:'instant'});
+ },[panel,place.page]);
  const highlights=useMemo(()=>marks.filter(m=>m.page===place.page&&m.start!==undefined),[marks,place.page]);
  const hits=useMemo(()=>searchBook(pages,query),[pages,query]);
  const offsets=useMemo(()=>{let n=0;return [...pages.map(p=>{const start=n;n+=p.lines.length;return start;}),n];},[pages]);
@@ -76,7 +86,15 @@ function Reading({book,units,target,initial,update,echo,review,themes,relink,pag
   if(!pages[next.page]?.lines[next.line])return;
   setChoice(null);setPanel(null);setPlace({...next});window.getSelection()?.removeAllRanges();
  };
- const toggle=(name:Panel)=>{setPanel(v=>v===name?null:name);setChoice(null);};
+ const toggle=(name:Panel)=>{
+  setChoice(null);
+  if(name==='目录'&&window.matchMedia('(min-width:911px)').matches){
+   setPanel(null);
+   tocActive.current?.scrollIntoView({block:'center'});
+   return;
+  }
+  setPanel(v=>v===name?null:name);
+ };
  useEffect(()=>{
   const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){setPanel(null);setChoice(null);}};
   document.addEventListener('keydown',close);
@@ -87,7 +105,19 @@ function Reading({book,units,target,initial,update,echo,review,themes,relink,pag
   const box=scroller.current!,body=article.current!;
   const lines=body.children;
   const line=lines[place.line] as HTMLElement;
-  const align=()=>{box.scrollTop=line.offsetTop+(place.fraction||0)*line.offsetHeight;};
+  const align=()=>{
+   box.scrollTop=line.offsetTop+(place.fraction||0)*line.offsetHeight;
+   if(place.start===undefined)return;
+   let offset=0;
+   for(const node of line.childNodes){
+    if(offset===place.start&&node instanceof HTMLElement&&node.tagName==='MARK'){
+     const y=node.getBoundingClientRect().top-box.getBoundingClientRect().top;
+     if(y>box.clientHeight/2)box.scrollTop+=y-box.clientHeight/3;
+     break;
+    }
+    offset+=node.textContent?.length??0;
+   }
+  };
   align();
   let timer=0;
   let latest:Progress;
@@ -146,9 +176,10 @@ function Reading({book,units,target,initial,update,echo,review,themes,relink,pag
    if(remove)await db.marks.delete(mark.id);else await db.marks.put(mark);
    setMarks(remove?marks.filter(m=>m.id!==mark.id):[...marks,mark]);
    setChoice(null);window.getSelection()?.removeAllRanges();
-   setMessage(remove?'已移除':mark.start===undefined?'书签已保存':'划线已保存');
+   setMessage(mark.start===undefined?(remove?'书签已移除':'书签已保存'):(remove?'已取消喜欢':'已加入我的喜欢'));
   }catch{setMessage('保存失败，请检查存储空间');}
  };
+ const likedChoice=choice&&highlights.find(m=>sameExcerpt(m,choice));
  const selectedUnit=choice&&local.find(u=>u.kind==='paragraph'&&u.sourceHref===page.href&&u.startBlock===page.lines[choice.line].index);
  const [quote,setQuote]=useState<{unit:ReadingUnit;text:string}>();
  const write=async()=>{
@@ -156,19 +187,19 @@ function Reading({book,units,target,initial,update,echo,review,themes,relink,pag
   await review(quote.unit,quote.text,note.trim());setNote('');setPanel(null);setMessage('已保存到我的书评');
  };
  const pageMarks=[...marks].sort((a,b)=>a.page-b.page||a.line-b.line);
- return <main className="reader">
-  <header>
-   <button aria-label="退出阅读" onClick={()=>history.back()}><ArrowLeft/></button>
+ return <><main className="timeline reader">
+  <header className="sticky-head">
+   <button aria-label="返回" onClick={()=>history.back()}><ArrowLeft/></button>
    <strong>{book.title}</strong>
    <button aria-label="目录" onClick={()=>toggle('目录')}><List/></button>
    <button aria-label="全书搜索" onClick={()=>toggle('全书搜索')}><Search/></button>
-   <button aria-label="书签与划线" onClick={()=>toggle('书签与划线')}><BookMarked/></button>
+   <button aria-label="书签与喜欢" onClick={()=>toggle('书签与喜欢')}><BookMarked/></button>
    <button aria-label="排版" onClick={()=>toggle('排版')}>Aa</button>
    <button aria-label={bookmark?'移除书签':'添加书签'} onClick={()=>void record(bookmark??{...active,legacy:!original,bookId:book.id,title:page.title,id:crypto.randomUUID(),text:page.lines[active.line].text.slice(0,80)},!!bookmark)}><Bookmark fill={bookmark?'currentColor':'none'}/></button>
   </header>
   {!original&&<div className="legacy">正在阅读旧版正文 <button onClick={relink}>关联原 EPUB</button></div>}
   <div ref={scroller} className="reading-scroll">
-   <article ref={article} style={{fontFamily:style.font,fontSize:style.size,lineHeight:style.height,maxWidth:style.width}}>
+   <article className="chapter-body chapter-page" ref={article} style={{fontFamily:style.font,fontSize:style.size,lineHeight:style.height,maxWidth:style.width}}>
     {page.lines.map((l,i)=><div key={i} data-line={i} data-jump={i===place.line&&i>0?true:undefined} className={/^h/.test(l.tag)?'reading-title':l.tag==='blockquote'?'reading-quote':''}>
      {l.image?<img src={l.image} alt="书内插图" onLoad={()=>{if(i<place.line&&scroller.current&&article.current){
       const el=article.current.children[place.line] as HTMLElement;
@@ -186,39 +217,38 @@ function Reading({book,units,target,initial,update,echo,review,themes,relink,pag
    <button onClick={()=>toggle('目录')}><span>{page.title}</span>{current?.percent??0}%</button>
    <button disabled={place.page===pages.length-1} onClick={()=>go({page:place.page+1,line:0})}>下一章<ArrowRight/></button>
   </footer>
-  {choice&&!panel&&<div className="selection-dock" onMouseDown={e=>e.preventDefault()}>
-   <button onClick={()=>void record(choice)}><Highlighter size={16}/>划线</button>
+  {choice&&panel!=='写书评'&&<div className="selection-dock" onMouseDown={e=>e.preventDefault()}>
+   <button aria-pressed={!!likedChoice} onClick={()=>void (likedChoice?record(likedChoice,true):record({...choice,createdAt:Date.now()}))}><Heart size={16} fill={likedChoice?'currentColor':'none'}/>{likedChoice?'取消喜欢':'喜欢'}</button>
    <button onClick={()=>echo(choice.text,selectedUnit?.id)}><Compass size={16}/>回声</button>
    {selectedUnit&&<button onClick={()=>{setQuote({unit:selectedUnit,text:choice.text});toggle('写书评');}}><MessageCircle size={16}/>书评</button>}
    <button aria-label="关闭" onClick={()=>setChoice(null)}><X size={15}/></button>
   </div>}
-  {panel&&<>
-   <div className="reader-shade" onClick={()=>setPanel(null)}/>
-   <aside className="reader-panel">
-    <header><strong>{panel}</strong><button aria-label="关闭面板" onClick={()=>setPanel(null)}><X/></button></header>
-    {panel==='目录'&&pages.map((p,i)=><button className="toc-row" key={i} aria-current={place.page===i?'page':undefined} onClick={()=>go({page:i,line:0})}>{i+1}　{p.title}</button>)}
+  {message&&<div className="toast" role="status">{message}</div>}
+ </main>
+  {panel&&<div className="reader-shade" onClick={()=>setPanel(null)}/>}
+  <aside className="reader reader-panel" data-open={!!panel}>
+    <header><strong>{panel??'目录'}</strong>{panel&&<button aria-label="关闭面板" onClick={()=>setPanel(null)}><X/></button>}</header>
+    {(!panel||panel==='目录')&&pages.map((p,i)=><button ref={place.page===i?tocActive:null} className="toc-row" key={i} aria-current={place.page===i?'page':undefined} onClick={()=>go({page:i,line:0})}>{i+1}　{p.title}</button>)}
     {panel==='全书搜索'&&<>
      <input type="search" autoFocus placeholder="搜索全书正文" value={query} onChange={e=>setQuery(e.target.value)}/>
      {query&&<small>{hits.length===100?'前 100':hits.length} 个匹配段落</small>}
      {hits.map(h=><button className="toc-row" key={h.page+'-'+h.line} onClick={()=>go(h)}><small>{pages[h.page].title}</small>{h.text}</button>)}
     </>}
-    {panel==='书签与划线'&&<>
-     {!marks.length&&<p>点右上角书签保存位置，或选中正文添加划线。</p>}
+    {panel==='书签与喜欢'&&<>
+     {!marks.length&&<p>点右上角书签保存位置，或选中正文点「喜欢」。</p>}
      {pageMarks.map(m=><div className="saved-line" key={m.id}>
-      <button className="toc-row" onClick={()=>go(m)}><small>{m.start===undefined?'书签':'划线'} · {m.title}</small>{m.text}</button>
-      <button aria-label="删除标记" onClick={()=>void record(m,true)}><Trash2/></button>
+      <button className="toc-row" onClick={()=>go(m)}><small>{m.start===undefined?'书签':'喜欢'} · {m.title}</small>{m.text}</button>
+      <button aria-label={m.start===undefined?'删除书签':'取消喜欢'} onClick={()=>void record(m,true)}>{m.start===undefined?<Trash2/>:<Heart fill="currentColor"/>}</button>
      </div>)}
     </>}
     {panel==='排版'&&<>
-     <label>字体<select value={style.font} onChange={e=>format({font:e.target.value})}><option value={defaults.font}>宋体 / Georgia</option><option value="system-ui, sans-serif">系统黑体</option><option value="KaiTi, STKaiti, serif">楷体</option></select></label>
-     {([['size','字号',14,30,1],['height','行距',1.4,2.6,.05],['width','栏宽',480,920,20]] as const).map(([field,name,min,max,step])=>
+     <label>字体<select value={style.font} onChange={e=>format({font:e.target.value})}><option value={defaults.font}>宋体</option><option value={'Georgia, "Songti SC", SimSun, serif'}>宋体 / Georgia</option><option value="system-ui, sans-serif">系统黑体</option><option value="KaiTi, STKaiti, serif">楷体</option></select></label>
+     {([['size','字号',14,30,1],['height','行距',1.4,2.6,.05],['width','栏宽',420,620,20]] as const).map(([field,name,min,max,step])=>
       <label key={field}>{name} · {style[field]}<input type="range" min={min} max={max} step={step} value={style[field]} onChange={e=>format({[field]:Number(e.target.value)})}/></label>)}
      <div className="reader-themes">{themes}</div>
      <button className="outline" onClick={()=>format(defaults)}>重置排版</button>
     </>}
     {panel==='写书评'&&<><blockquote>{quote?.text}</blockquote><textarea autoFocus value={note} onChange={e=>setNote(e.target.value)} rows={6} placeholder="写下你的想法…"/><button className="pill primary" disabled={!note.trim()} onClick={()=>void write()}>保存书评</button></>}
    </aside>
-  </>}
-  {message&&<div className="toast" role="status">{message}</div>}
- </main>;
+ </>;
 }

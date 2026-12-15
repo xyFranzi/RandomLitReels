@@ -15,7 +15,7 @@ export function FeedOverview({books,fragments,reviews,likes,anonymous,start,libr
  return <section className="rail-card feed-overview">
   <div className="overview-intro">
    <div className="ink-stamp" aria-hidden="true"><Feather size={33} strokeWidth={1.3}/></div>
-   <small>断章取义</small>
+   <small>片段漫游</small>
    <h2>{anonymous?'认得这支笔吗？':'让书重新遇见你。'}</h2>
    <p>{anonymous?'先读一段，再揭晓出处。即使不知道是谁写的，你还会喜欢它吗？':'把书架上的书打散，随机读一段。也许今天，你会在旧书里读出新意。'}</p>
    {!anonymous&&books>0&&<button className="try-anonymous" onClick={start}>试试匿名阅读 <span>→</span></button>}

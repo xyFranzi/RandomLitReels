@@ -1,8 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap');
 :root{font-family:Inter,'Noto Sans SC',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-synthesis:none;color:var(--text);background:var(--bg);accent-color:var(--accent)}
 :root,.theme-sample[data-theme=light]{
- color-scheme:light;--bg:#fff;--text:#24272b;--muted:#585f68;--line:#e4e6e9;
- --soft:#f5f6f7;--card:#edf1f6;--accent:#315f91;--on-accent:#fff;--hover:#e8edf3;--rail:#fafbfc;
+ color-scheme:light;--bg:#e8e8e8;--text:#363636;--muted:#55585c;--line:#cdced0;
+ --soft:#e2e2e2;--card:#dedfe0;--accent:#3e566c;--on-accent:#f4f4f4;--hover:#d8dadd;--rail:#e5e5e5;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -14,10 +14,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 button{transition:background .16s ease,color .16s ease}
 a{color:inherit}
 svg{flex-shrink:0}
-[data-theme=soft]{
- color-scheme:light;--bg:#e8e8e8;--text:#363636;--muted:#55585c;--line:#cdced0;
- --soft:#e2e2e2;--card:#dedfe0;--accent:#3e566c;--on-accent:#f4f4f4;--hover:#d8dadd;--rail:#e5e5e5;
-}
 [data-theme=dark]{
  color-scheme:dark;--bg:#181a1d;--text:#c7c9cd;--muted:#9da3ab;--line:#303338;
  --soft:#202327;--card:#272b31;--accent:#99b9df;--on-accent:#142235;--hover:#30353d;--rail:#1b1e21;
@@ -127,7 +123,15 @@ svg{flex-shrink:0}
 .reviews-header,.library-head{padding:29px 22px;display:flex;align-items:start;justify-content:space-between;gap:15px;border-bottom:1px solid var(--line)}
 .reviews-header h2,.library-head h2{font-size:24px;letter-spacing:-.5px;margin:0 0 7px}
 .reviews-header p,.library-head p{font-size:13px;color:var(--muted);line-height:1.7;margin:0}
-.export-actions{display:flex;gap:7px;flex-shrink:0}
+.note-export{padding:14px 22px;border-bottom:1px solid var(--line);font-size:13px}
+.note-export summary{cursor:pointer;display:flex;align-items:center;gap:7px;color:var(--accent);font-weight:600}
+.note-export summary::after{content:'＋';margin-left:auto}
+.note-export[open] summary::after{content:'−'}
+.note-export label{display:flex;align-items:center;gap:6px;margin-top:16px}
+.note-export p{color:var(--muted);font-size:12px;line-height:1.6;margin:10px 0}
+.note-export p:last-child{margin-bottom:0}
+.export-actions{display:flex;gap:7px;flex-wrap:wrap}
+.export-actions button:enabled:hover{border-color:var(--accent);color:var(--accent)}
 .export-actions button,.library-actions button{display:flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--bg);border-radius:20px;font-size:12px;padding:9px 11px;color:var(--text)}
 .review-item{padding:24px 22px;border-bottom:1px solid var(--line)}
 .review-top{display:flex;justify-content:space-between;gap:12px;align-items:center}
