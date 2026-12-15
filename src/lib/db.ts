@@ -2,7 +2,7 @@ import Dexie,{type Table} from 'dexie';
 import type {Book,Progress,Mark,Exploration} from './types';
 import type {ReadingUnit} from './fragments';
 
-export interface FeedPost {id:string;unitId:string;createdAt:number}
+export interface FeedPost {id:string;unitId:string;createdAt:number;drawnAt?:number}
 export interface Review {quote?:string;id:string;unitId:string;body:string;createdAt:number;updatedAt:number}
 export interface Like {unitId:string;createdAt:number}
 

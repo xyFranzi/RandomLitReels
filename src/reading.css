@@ -127,5 +127,10 @@ progress{accent-color:var(--accent);height:4px;width:100%}
 .shared-words button:hover{background:var(--hover)}
 .reading-scroll [data-jump]{position:relative}
 .reading-scroll [data-jump]::before{content:'';position:absolute;left:-13px;top:.35em;width:2px;height:1.2em;background:var(--accent);opacity:.65}
+.chapter-rail summary{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:14px 0 0;cursor:pointer;list-style:none;font-size:13px;font-weight:600}
+.chapter-rail summary::-webkit-details-marker{display:none}
+.chapter-rail details[open] summary svg{transform:rotate(180deg)}
+.chapter-rail details p{margin:8px 0 12px;font-size:12px}
+
 
 

@@ -1,6 +1,6 @@
 import {Fragment,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
-import {ArrowDown,ArrowLeft,ArrowRight,BookOpen,BookOpenText,SlidersHorizontal,ChevronDown,Compass,Download,Eye,EyeOff,Heart,Home,LibraryBig,MessageCircle,UserRound,Moon,Monitor,RefreshCw,Search,Send,Shuffle,Sun,Trash2,Upload,X} from 'lucide-react';
+import {ArrowDown,ArrowLeft,ArrowRight,Book as ClosedBook,BookOpen,SlidersHorizontal,ChevronDown,Compass,Download,Eye,EyeOff,Heart,Home,LibraryBig,MessageCircle,UserRound,Moon,Monitor,RefreshCw,Search,Send,Shuffle,Sun,Trash2,Upload,X} from 'lucide-react';
 import {db,saveBook,removeBook,backup,restore,rememberEcho} from './lib/db';
 import type {FeedPost,Like,Review} from './lib/db';
 import {saveDownload,reviewMarkdown} from './lib/export';
@@ -10,7 +10,7 @@ import {EchoPage} from './EchoPage';
 import type {EchoSeed} from './EchoPage';
 import {chaptersForBook,segmentBook,contextFor,findEchoes} from './lib/fragments';
 import type {ReadingUnit} from './lib/fragments';
-import {REFRESH_SIZE,drawBatch,toFeedPosts} from './lib/feed';
+import {REFRESH_SIZE,modes,distinctFragments,drawBatch,toFeedPosts} from './lib/feed';
 import type {RandomStyle} from './lib/feed';
 import {Reader} from './Reader';
 import type {ReaderTarget} from './Reader';
@@ -36,13 +36,21 @@ export default function App(){
  const [tab,setTab]=useState<Tab>('feed');
  const [books,setBooks]=useState<Book[]>([]),[fragments,setFragments]=useState<ReadingUnit[]>([]),[chapters,setChapters]=useState<ReadingUnit[]>([]);
  const [posts,setPosts]=useState<FeedPost[]>([]),[likes,setLikes]=useState<Like[]>([]),[reviews,setReviews]=useState<Review[]>([]);
- const [anonymous,setAnonymous]=useState<boolean>(()=>parseSaved('lr-anonymous',false));
+ const [feedAnonymous,setFeedAnonymous]=useState<boolean>(()=>parseSaved('lr-anonymous',false));
+ const [blindAnonymous,setBlindAnonymous]=useState<boolean>(()=>parseSaved('lr-blind-anonymous',true));
+ const anonymous=tab==='chapter'?blindAnonymous:feedAnonymous;
+ const setAnonymous=tab==='chapter'?setBlindAnonymous:setFeedAnonymous;
  const [randomStyle,setRandomStyle]=useState<RandomStyle>(()=>parseSaved('lr-random','balanced'));
  const [theme,setTheme]=useState<Theme>(getSavedTheme);
  const [themeMenuOpen,setThemeMenuOpen]=useState(false);
  const [enabled,setEnabled]=useState<string[]>(()=>parseSaved('lr-enabled',[]));
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[query,setQuery]=useState(''),[echo,setEcho]=useState<EchoSeed|null>(null);
- const [chapter,setChapter]=useState<ReadingUnit|null>(null),[revealed,setRevealed]=useState<string[]>([]);
+ const [chapter,setChapter]=useState<ReadingUnit|null>(null);
+ const [feedRevealed,setFeedRevealed]=useState<string[]>([]);
+ const [blindRevealed,setBlindRevealed]=useState<string[]>([]);
+ const revealed=tab==='chapter'?blindRevealed:feedRevealed;
+ const setRevealed=tab==='chapter'?setBlindRevealed:setFeedRevealed;
+ const blindHidden=blindAnonymous&&!blindRevealed.includes(chapter?.id??'');
  const [expanded,setExpanded]=useState<string[]>([]),[textExpanded,setTextExpanded]=useState<string[]>([]),[draft,setDraft]=useState('');
  const [editing,setEditing]=useState<string|null>(null),[reviewOpen,setReviewOpen]=useState(false),[reviewSubtab,setReviewSubtab]=useState<ReviewSubtab>('notes');
  const [selected,setSelected]=useState(''),[selectionUnit,setSelectionUnit]=useState<string|undefined>();
@@ -52,6 +60,7 @@ export default function App(){
  const [detailId,setDetailId]=useState<string|null>(null);
  const [refreshMark,setRefreshMark]=useState<{boundary:string;anchor:string;offset:number;count:number}|null>(null);
  const pendingScroll=useRef<number|'reviews'|null>(null);
+ const imported=useRef<string|null>(null);
  const processing=useRef(false),initializing=useRef(false);
  const allUnits=useMemo(()=>[...fragments,...chapters],[fragments,chapters]);
  const unitMap=useMemo(()=>new Map(allUnits.map(u=>[u.id,u])),[allUnits]);
@@ -61,6 +70,7 @@ export default function App(){
  const likedSet=useMemo(()=>new Set(likes.map(l=>l.unitId)),[likes]);
  const enabledBooks=useMemo(()=>books.filter(b=>!enabled.includes(b.id)),[enabled,books]);
  const pool=useMemo(()=>fragments.filter(u=>!enabled.includes(u.bookId)),[fragments,enabled]);
+ const drawable=useMemo(()=>distinctFragments(pool),[pool]);
  const chapterPool=useMemo(()=>chapters.filter(u=>!enabled.includes(u.bookId)),[chapters,enabled]);
  const counts=useMemo(()=>{const m=new Map<string,number>();for(const r of reviews)m.set(r.unitId,(m.get(r.unitId)||0)+1);return m;},[reviews]);
  const feedItems=useMemo(()=>[...posts].sort((a,b)=>b.createdAt-a.createdAt).filter(p=>{const u=unitMap.get(p.unitId);return u&&!enabled.includes(u.bookId);}),[posts,unitMap,enabled]);
@@ -126,37 +136,48 @@ export default function App(){
   apply();localStorage.setItem('lr-theme',JSON.stringify(theme));
   if(theme==='system'){media.addEventListener('change',apply);return()=>media.removeEventListener('change',apply);}
  },[theme]);
- useEffect(()=>{localStorage.setItem('lr-anonymous',JSON.stringify(anonymous));},[anonymous]);
+ useEffect(()=>{localStorage.setItem('lr-anonymous',JSON.stringify(feedAnonymous));},[feedAnonymous]);
+ useEffect(()=>{localStorage.setItem('lr-blind-anonymous',JSON.stringify(blindAnonymous));},[blindAnonymous]);
  useEffect(()=>{localStorage.setItem('lr-random',JSON.stringify(randomStyle));},[randomStyle]);
  useEffect(()=>{localStorage.setItem('lr-enabled',JSON.stringify(enabled));},[enabled]);
- const generate=useCallback(async(direction:'new'|'older',count:number)=>{
-  if(processing.current||!pool.length)return;
+ const generate=useCallback(async(direction:'new'|'older',count:number,priority?:string)=>{
+  if(processing.current||!drawable.length)return;
   processing.current=true;
   try{
-   const history=await db.posts.orderBy('createdAt').reverse().toArray();const candidates=drawBatch(pool,history,count,randomStyle);
-   if(!candidates.length)return;
-   const current=history.map(x=>x.createdAt);
-   const top=Math.max(Date.now(),...current,0)+5;
-   const bottom=(current.length?Math.min(...current):Date.now())-count-5;
-   const batch=toFeedPosts(candidates,direction==='new'?top:bottom);
-   await db.posts.bulkPut(batch);setPosts(prev=>[...prev,...batch]);
+   const batch=await db.transaction('rw',db.posts,async()=>{
+    const history=await db.posts.orderBy('createdAt').reverse().toArray();
+    const older=direction==='older';
+    const candidates=drawBatch(drawable,history,count,randomStyle,{older,priority});
+    const start=older?(history.at(-1)?.createdAt??Date.now())-count:Math.max(Date.now(),(history[0]?.createdAt??0)+1);
+    const drawnAt=history.reduce((t,p)=>Math.max(t,(p.drawnAt??p.createdAt)+1),Date.now());
+    const rows=toFeedPosts(candidates,start,drawnAt,older);
+    await db.posts.bulkPut(rows);
+    return rows;
+   });
+   setPosts(prev=>[...prev,...batch]);
    if(direction==='new')window.scrollTo({top:0,behavior:'instant'});
    return batch.length;
   }finally{processing.current=false;}
- },[pool,randomStyle]);
+ },[drawable,randomStyle]);
  useEffect(()=>{
-  if(!pool.length||posts.length||initializing.current)return;
+  if(!drawable.length||initializing.current||busy)return;
+  const priority=imported.current;
+  if(feedItems.length&&!priority)return;
+  imported.current=null;
   initializing.current=true;
-  void generate('new',REFRESH_SIZE).finally(()=>{initializing.current=false;});
- },[pool.length,posts.length,generate]);
+  const first=feedItems[0]?.id;
+  void generate('new',REFRESH_SIZE,priority??undefined).then(count=>{
+   if(first&&count)setRefreshMark({boundary:first,anchor:first,offset:0,count});
+  }).finally(()=>{initializing.current=false;});
+ },[drawable,feedItems,busy,generate]);
  useEffect(()=>{
-  if(reader||detailId||tab!=='feed'||query.trim()||!bottomRef.current||!pool.length)return;
+  if(busy||reader||detailId||tab!=='feed'||query.trim()||!bottomRef.current||!pool.length)return;
   const observer=new IntersectionObserver(x=>{if(x.some(v=>v.isIntersecting))void generate('older',6);},{rootMargin:'350px'});
   observer.observe(bottomRef.current);return ()=>observer.disconnect();
- },[reader,detailId,tab,query,feedItems.length,pool.length,generate]);
+ },[busy,reader,detailId,tab,query,feedItems.length,pool.length,generate]);
  useEffect(()=>{if(chapter&&chapterPool.some(u=>u.id===chapter.id))return;setChapter(chapterPool[Math.floor(Math.random()*chapterPool.length)]||null);},[chapterPool,chapter?.id]);
  const navigateChapter=(unit:ReadingUnit)=>{
-  setChapter(unit);setRevealed([]);setSelected('');window.scrollTo({top:0,behavior:'instant'});
+  setChapter(unit);setBlindRevealed([]);setSelected('');window.scrollTo({top:0,behavior:'instant'});
  };
  const chooseChapter=()=>{
   const choices=chapterPool.filter(u=>u.id!==chapter?.id);
@@ -180,7 +201,10 @@ export default function App(){
    await saveBook(book,result.fragments,result.chapters,file);await refreshData();
    setNotice(`已导入《${parsed.title}》· ${result.fragments.length} 段 / ${result.chapters.length} 章`);
    if(relinkId.current&&reader)setReader({id});
-   if(!relinkId.current)changeTab('feed');
+   if(!relinkId.current){
+    if(result.fragments.length&&!enabled.includes(id))imported.current=id;
+    changeTab('feed');
+   }
   }catch(e){setNotice(`导入失败：${e instanceof Error?e.message:String(e)}`);}finally{relinkId.current=null;setBusy(false);if(uploadRef.current)uploadRef.current.value='';}
  };
  const toggleLike=async(u:ReadingUnit)=>{if(likedSet.has(u.id))await db.likes.delete(u.id);else await db.likes.put({unitId:u.id,createdAt:Date.now()});setLikes(await db.likes.toArray());};
@@ -224,6 +248,7 @@ export default function App(){
   </article>;
  };
  const changeTab=(next:Tab)=>{
+  if(next==='chapter'&&tab!=='chapter')setBlindRevealed([]);
   leaveDetail();setReader(null);setTrail([]);setTab(next);setEcho(null);setQuery('');setSearchOpen(false);setFiltersOpen(false);setThemeMenuOpen(false);
   history.replaceState({tab:next},'');window.scrollTo({top:0,behavior:'instant'});
  };
@@ -250,13 +275,20 @@ export default function App(){
   if(format==='md')saveDownload('LitReels-我的书评.md',reviewMarkdown(reviews,allUnits,books),'text/markdown;charset=utf-8');
   else saveDownload('LitReels-我的书评.json',JSON.stringify({exportedAt:new Date().toISOString(),reviews:all},null,2),'application/json');
  };
- const anonymousButton=<button className="source-toggle" aria-pressed={anonymous} onClick={()=>{setAnonymous(v=>!v);setRevealed([]);}}>
+ const anonymousButton=<button className="source-toggle" title={anonymous?'显示作者和书名':'切换到匿名阅读'} aria-pressed={anonymous} onClick={()=>{setAnonymous(v=>!v);setRevealed([]);}}>
   {anonymous?<EyeOff size={16}/>:<Eye size={16}/>}{anonymous?'匿名中':'显示作者'}
  </button>;
  const preferences=<section className="preferences">
   <div className="feed-options">
-   {tab==='feed'&&<label>随机方式 <select value={randomStyle} onChange={e=>setRandomStyle(e.target.value as RandomStyle)}><option value="balanced">均衡随机</option><option value="pure">完全随机</option></select></label>}
-   {tab!=='chapter'&&anonymousButton}
+   {tab==='feed'&&<fieldset className="random-options">
+    <legend>随机方式</legend>
+    {(Object.keys(modes) as RandomStyle[]).map(mode=><label key={mode}>
+     <input type="radio" name="random-style" checked={randomStyle===mode} onChange={()=>setRandomStyle(mode)}/>
+     <span><strong>{modes[mode][0]}</strong><small>{modes[mode][1]}</small></span>
+    </label>)}
+    <p>从下一次抽取生效。每本书里的片段尽量读完一轮再重复。</p>
+   </fieldset>}
+   {tab==='echo'&&anonymousButton}
   </div>
   <div className="preference-heading"><strong>参与阅读的书 · {enabledBooks.length} / {books.length}</strong><button className="outline" onClick={()=>setEnabled([])}>全选</button></div>
   <div className="book-filters">{books.map(b=><label key={b.id}><input type="checkbox" checked={!enabled.includes(b.id)} onChange={()=>setEnabled(v=>v.includes(b.id)?v.filter(x=>x!==b.id):[...v,b.id])}/>{b.title}</label>)}</div>
@@ -307,9 +339,9 @@ export default function App(){
   <aside className="sidebar"><div className="sidebar-inner"><button className="wordmark" onClick={()=>changeTab('feed')} aria-label="LitReels 首页"><span className="logo-mark">L</span><span>LitReels</span></button>
     <nav className="left-nav" aria-label="主导航">
      <Nav selected={tab==='feed'} label="片段流" icon={<Home/>} onClick={()=>changeTab('feed')}/>
-     <Nav selected={tab==='chapter'} label="盲读章节" icon={<BookOpen/>} onClick={()=>changeTab('chapter')}/>
+     <Nav selected={tab==='chapter'} label="盲读章节" icon={<ClosedBook/>} onClick={()=>changeTab('chapter')}/>
      <Nav selected={tab==='echo'} label="文字回声" icon={<Compass/>} onClick={()=>changeTab('echo')}/>
-     <Nav selected={tab==='reading'} label="阅读中" icon={<BookOpenText/>} onClick={()=>changeTab('reading')}/>
+     <Nav selected={tab==='reading'} label="阅读中" icon={<BookOpen/>} onClick={()=>changeTab('reading')}/>
      <hr/>
      <Nav selected={tab==='library'} label="我的书架" icon={<LibraryBig/>} onClick={()=>changeTab('library')}/>
      <Nav selected={tab==='reviews'&&reviewSubtab==='likes'} label="我的喜欢" icon={<Heart/>} onClick={()=>{setReviewSubtab('likes');changeTab('reviews');}}/>
@@ -321,7 +353,7 @@ export default function App(){
     <main className="timeline">{detail?<><header className="sticky-head detail-head">
     <button aria-label="返回" onClick={()=>history.back()}><ArrowLeft size={21}/></button><strong>{detail.kind==='chapter'?'章节详情':'片段详情'}</strong>
    </header>
-   <button className="read-source" onClick={()=>openReader(detail.bookId,detail.id)}><BookOpenText size={16}/>阅读原文 <ArrowRight size={14}/></button>
+   <button className="read-source" onClick={()=>openReader(detail.bookId,detail.id)}><BookOpen size={16}/>阅读原文 <ArrowRight size={14}/></button>
    {card(detail,'detail-'+detail.id)}
    <section id="reviews" className="thread">
     <div className="thread-heading"><h2>书评 <small>{comments.length}</small></h2><button className="pill primary" onClick={()=>{setEditing(null);setDraft('');setReviewOpen(v=>!v);}}><MessageCircle size={15}/>{reviewOpen?'收起':'写书评'}</button></div>
@@ -344,7 +376,7 @@ export default function App(){
     {tab==='echo'&&echo&&history.state?.fromEchoLink&&<button className="back-echo" aria-label="返回" onClick={()=>history.back()}><ArrowLeft size={20}/></button>}
     <strong>{tab==='reading'?'阅读中':tab==='feed'?'片段流':tab==='echo'?'文字回声':tab==='chapter'?'盲读章节':tab==='reviews'?(reviewSubtab==='likes'?'我的喜欢':'我的书评'):'我的书架'}</strong>
     <div className="head-actions">
-     {tab==='chapter'&&anonymousButton}
+     {(tab==='chapter'||tab==='feed')&&anonymousButton}
      {tab==='feed'&&<button aria-label="搜索片段" aria-expanded={searchOpen} onClick={()=>{window.scrollTo({top:0,behavior:'instant'});setSearchOpen(v=>!v);setQuery('');setFiltersOpen(false);}}><Search size={19}/></button>}
      {['feed','chapter','echo'].includes(tab)&&<button aria-label="阅读偏好" aria-expanded={filtersOpen} onClick={()=>{setFiltersOpen(v=>!v);window.scrollTo({top:0,behavior:'instant'});}}><SlidersHorizontal size={19}/></button>}
      {renderThemePicker('mobile')}
@@ -357,18 +389,18 @@ export default function App(){
    </div>}
    {filtersOpen&&preferences}
    {tab==='reading'&&(started.length?<div className="reading-home">{resume}{started.length>1&&<Shelf books={started.slice(1)} progress={progress} open={openReader}/>}</div>:
-    <Empty icon={<BookOpenText size={30}/>} title="从一本书开始" text="从书架打开一本书，或从片段和盲读进入原文。下次可以从这里接着读。" action="去书架选书" onClick={()=>changeTab('library')}/>)}
+    <Empty icon={<BookOpen size={30}/>} title="从一本书开始" text="从书架打开一本书，或从片段和盲读进入原文。下次可以从这里接着读。" action="去书架选书" onClick={()=>changeTab('library')}/>)}
    {tab==='echo'&&!!trail.length&&<nav className="echo-trail" aria-label="回声路径">
     {trail.map((v,i)=><button key={i} onClick={()=>openEcho(v.seed,v.exclude,trail.slice(0,i))}><span>{v.seed}</span><ArrowRight size={14}/></button>)}
     <strong>当前</strong>
    </nav>}
 
    {tab==='echo'&&(pool.length?<EchoPage key={JSON.stringify(echo)} pool={pool} echo={echo} source={source}
-    sourceLabel={source&&!anonymous?lookup(source)?.author+' · 《'+lookup(source)?.title+'》':undefined}
+    sourceLabel={source&&!(source.kind==='chapter'?blindAnonymous:feedAnonymous)?lookup(source)?.author+' · 《'+lookup(source)?.title+'》':undefined}
     open={openEcho} clear={()=>changeTab('echo')} renderPost={card}/>:null)}
    {tab==='echo'&&!echo&&recent.length>0&&<div className="recent-mobile">{recentList}</div>}
    {tab==='chapter'&&chapter&&<ChapterView chapter={chapter} book={lookup(chapter)} ordered={ordered}
-    hidden={anonymous&&!revealed.includes(chapter.id)} reveal={()=>setRevealed(v=>[...v,chapter.id])}
+    hidden={blindHidden} reveal={()=>setBlindRevealed([chapter.id])}
     liked={likedSet.has(chapter.id)} count={counts.get(chapter.id)??0} canShuffle={chapterPool.length>1}
     read={i=>{
      const lines=fragments.filter(u=>u.bookId===chapter.bookId&&u.sourceHref===chapter.sourceHref&&u.startBlock>=chapter.startBlock&&u.endBlock<=chapter.endBlock).sort((a,b)=>a.startBlock-b.startBlock);
@@ -381,9 +413,9 @@ export default function App(){
    {tab==='feed'&&<>
     {searchOpen&&<div className="search-holder"><Search size={16}/><input autoFocus aria-label="搜索个人书库" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){setSearchOpen(false);setQuery('');}}} placeholder="搜索书架里的原文…"/><button aria-label="关闭搜索" onClick={()=>{setSearchOpen(false);setQuery('');}}><X size={16}/></button></div>}
     {pool.length>0&&!query.trim()&&<div className="toolbar tool-row">
-     <button className="refresh" onClick={()=>void refreshFeed()} disabled={busy}><RefreshCw size={16}/>刷新 {Math.min(pool.length,REFRESH_SIZE)} 条</button>
+     <button className="refresh" onClick={()=>void refreshFeed()} disabled={busy}><RefreshCw size={16}/>刷新 {Math.min(drawable.length,REFRESH_SIZE)} 条</button>
      <button className="book-scope" onClick={()=>setFiltersOpen(v=>!v)} aria-expanded={filtersOpen}>
-      {anonymous&&<EyeOff size={15}/>}{enabledBooks.length===books.length?'全部书籍':enabledBooks.length+' 本书'}<ChevronDown size={14}/>
+      {enabledBooks.length===books.length?'全部书籍':enabledBooks.length+' 本书'}<ChevronDown size={14}/>
      </button>
     </div>}
     {query.trim()?<>
@@ -416,9 +448,15 @@ export default function App(){
     <button onClick={()=>openDetail(detail,'reviews')}>书评 · {comments.length}<MessageCircle size={16}/></button>
     <button onClick={()=>openEcho(detail.text,detail.id)}>寻找回声 <Compass size={16}/></button>
    </div>:tab==='chapter'&&chapter?<div className="rail-card soft chapter-rail">
-    <h3>{anonymous&&!revealed.includes(chapter.id)?'匿名盲读':lookup(chapter)?.title}</h3>
+    <h3>{blindHidden?'匿名盲读':lookup(chapter)?.title}</h3>
     <button onClick={()=>openReader(chapter.bookId,chapter.id)}>从本章开始阅读 <ArrowRight size={16}/></button>
-    {(!anonymous||revealed.includes(chapter.id))&&ordered.map((c,i)=><button key={c.id} aria-current={c.id===chapter.id?'page':undefined} onClick={()=>navigateChapter(c)}>{i+1}　{c.title}</button>)}
+    <details key={chapter.id+String(blindHidden)}>
+     <summary>章节进度与目录 <ChevronDown size={16}/></summary>
+     <p>当前第 {ordered.findIndex(c=>c.id===chapter.id)+1} 节，共 {ordered.length} 节</p>
+     {ordered.map((c,i)=><button key={c.id} aria-current={c.id===chapter.id?'page':undefined} onClick={()=>navigateChapter(c)}>
+      {blindHidden?'第 '+(i+1)+' 节':(i+1)+'　'+c.title}
+     </button>)}
+    </details>
    </div>:tab==='echo'?recentList:tab==='library'||tab==='reading'?<div className="rail-card soft">
     <h3>阅读概览</h3>
     <div className="rail-stats"><div><strong>{books.length}</strong><span>藏书</span></div><div><strong>{started.length}</strong><span>已打开</span></div><div><strong>{reviews.length}</strong><span>书评</span></div></div>
@@ -430,7 +468,7 @@ export default function App(){
     <RecentEchoes items={recent.slice(0,5)} open={(s,id)=>openEcho(s,id,[])}/>
    </>}
   </div></aside>
-    <nav className="mobile-nav"><button className={tab==='feed'?'active':''} onClick={()=>changeTab('feed')}><Home size={21}/><span>片段</span></button><button className={tab==='chapter'?'active':''} onClick={()=>changeTab('chapter')}><BookOpen size={21}/><span>盲读</span></button><button className={tab==='echo'?'active':''} onClick={()=>changeTab('echo')}><Compass size={21}/><span>回声</span></button><button className={tab==='reading'?'active':''} onClick={()=>changeTab('reading')}><BookOpenText size={21}/><span>阅读</span></button><button className={tab==='library'||tab==='reviews'?'active':''} onClick={()=>changeTab('library')}><LibraryBig size={21}/><span>我的</span></button></nav>
+    <nav className="mobile-nav"><button className={tab==='feed'?'active':''} onClick={()=>changeTab('feed')}><Home size={21}/><span>片段</span></button><button className={tab==='chapter'?'active':''} onClick={()=>changeTab('chapter')}><ClosedBook size={21}/><span>盲读</span></button><button className={tab==='echo'?'active':''} onClick={()=>changeTab('echo')}><Compass size={21}/><span>回声</span></button><button className={tab==='reading'?'active':''} onClick={()=>changeTab('reading')}><BookOpen size={21}/><span>阅读</span></button><button className={tab==='library'||tab==='reviews'?'active':''} onClick={()=>changeTab('library')}><LibraryBig size={21}/><span>我的</span></button></nav>
   {selected&&<div className="selection-dock"><span>“{selected.slice(0,27)}{selected.length>27?'…':''}”</span><button onClick={()=>openEcho(selected,selectionUnit)}>寻找回声 <ArrowRight size={15}/></button><button aria-label="关闭" onClick={()=>setSelected('')}><X size={15}/></button></div>}
   {toast}{filePicker}
   <input type="file" hidden ref={restoreRef} accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f&&confirm('恢复备份将替换本机所有藏书、进度和笔记，确认继续？'))void (async()=>{try{await restore(JSON.parse(await f.text()));await refreshData();setNotice('备份恢复完成');}catch(err){setNotice(`恢复失败：${String(err)}`)}finally{if(restoreRef.current)restoreRef.current.value='';}})();}}/>
