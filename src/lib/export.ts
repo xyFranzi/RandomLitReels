@@ -9,6 +9,13 @@ type Favorite=Like|{mark:Mark;createdAt:number};
 type Note={time:number;chapter:string;position:string;quote:string;body?:string};
 type Group={title:string;author:string;notes:Note[]};
 
+export function notesForBook(id:string,reviews:Review[],favorites:Favorite[],units:Map<string,ReadingUnit>){
+ return {
+  reviews:reviews.filter(r=>units.get(r.unitId)?.bookId===id),
+  favorites:favorites.filter(f=>('mark' in f?f.mark.bookId:units.get(f.unitId)?.bookId)===id)
+ };
+}
+
 export function groupNotes(reviews:Review[],favorites:Favorite[],units:Map<string,ReadingUnit>,books:Map<string,Book>){
  const groups=new Map<string,Group>();
  function add(id:string,note:Note){

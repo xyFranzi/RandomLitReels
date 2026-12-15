@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import JSZip from 'jszip';
-import {groupNotes,notesMarkdown,notesZip} from './export';
+import {groupNotes,notesForBook,notesMarkdown,notesZip} from './export';
 import type {ReadingUnit} from './fragments';
 
 const book={id:'b',title:'雪 / 夜',author:'林',fileName:'b.epub',importedAt:1,fragmentCount:1,chapterCount:1};
@@ -9,6 +9,16 @@ const review={id:'r',unitId:'u',createdAt:100,updatedAt:101,body:'**想法**'};
 const units=new Map([['u',unit]]),books=new Map([['b',book]]);
 
 describe('portable reading notes',()=>{
+ it('limits reviews, chapter likes and selected passages to one book ID',()=>{
+  const index=new Map(units);
+  index.set('chapter',{...unit,id:'chapter',kind:'chapter'});
+  index.set('other',{...unit,id:'other',bookId:'other-book'});
+  const chapter={unitId:'chapter',createdAt:2};
+  const excerpt={mark:{bookId:'b',page:0,line:0,start:0,id:'m',title:'一',text:'句子'},createdAt:3};
+  const result=notesForBook('b',[review,{...review,unitId:'other'}],
+   [chapter,excerpt,{unitId:'other',createdAt:4},{...excerpt,mark:{...excerpt.mark,bookId:'other-book'}}],index);
+  expect(result).toEqual({reviews:[review],favorites:[chapter,excerpt]});
+ });
  it('includes context for unquoted reviews and preserves explicit multiline selections',()=>{
   const md=notesMarkdown(groupNotes([review,{...review,quote:'1. 片段\n# 标题'}],[],units,books));
   expect(md).toContain('## 雪 / 夜\n\n作者：林');

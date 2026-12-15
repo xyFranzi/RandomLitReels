@@ -6,7 +6,8 @@ import type {FeedPost,Like,Review} from './lib/db';
 import {liveQuery} from 'dexie';
 import type {Mark} from './lib/types';
 import {favoritesOf} from './lib/favorites';
-import {saveDownload,groupNotes,notesMarkdown,notesZip} from './lib/export';
+import {saveDownload,groupNotes,notesMarkdown,notesZip,notesForBook} from './lib/export';
+import {DeleteBookDialog} from './components/DeleteBookDialog';
 import {parseEpub} from './lib/epub';
 import {FirstBook,MoreBooks} from './components/ImportGuide';
 import {Signature} from './components/Signature';
@@ -342,19 +343,31 @@ export default function App(){
   if(el)window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-head+(anchor?boundary.offset:0)-8,behavior:'instant'});
  };
  const [includeBoth,setIncludeBoth]=useState(false);
+ const [reviewBookId,setReviewBookId]=useState('');
+ const reviewedBooks=useMemo(()=>{
+  const totals=new Map<string,number>();
+  for(const review of reviews){
+   const id=unitMap.get(review.unitId)?.bookId;
+   if(id)totals.set(id,(totals.get(id)??0)+1);
+  }
+  return books.filter(b=>totals.has(b.id)).map(book=>({book,count:totals.get(book.id)}));
+ },[reviews,unitMap,books]);
+ const filterBook=reviewSubtab==='notes'?reviewedBooks.find(({book})=>book.id===reviewBookId)?.book:undefined;
+ const scoped=useMemo(()=>filterBook?notesForBook(filterBook.id,reviews,favorites,unitMap):{reviews,favorites},
+  [filterBook,reviews,favorites,unitMap]);
  const [exporting,setExporting]=useState(false);
  const exportNotes=async(format:'md'|'zip'|'json')=>{
   setExporting(true);
   try{
    if(format==='json'){
-    const all=reviews.map(review=>{
+    const all=scoped.reviews.map(review=>{
      const unit=unitMap.get(review.unitId);
      return {review,unit,book:unit&&bookMap.get(unit.bookId)};
     });
     saveDownload('LitReels-我的书评.json',JSON.stringify({exportedAt:new Date().toISOString(),reviews:all},null,2),'application/json');
     return;
    }
-   const groups=groupNotes(includeBoth||reviewSubtab==='notes'?reviews:[],includeBoth||reviewSubtab==='likes'?favorites:[],unitMap,bookMap);
+   const groups=groupNotes(includeBoth||reviewSubtab==='notes'?scoped.reviews:[],includeBoth||reviewSubtab==='likes'?scoped.favorites:[],unitMap,bookMap);
    const name=includeBoth?'阅读笔记':reviewSubtab==='notes'?'我的书评':'我的喜欢';
    if(format==='zip')saveDownload('断章取义-'+name+'.zip',await notesZip(groups),'application/zip');
    else saveDownload('断章取义-'+name+'.md','# '+name+'\n\n'+notesMarkdown(groups),'text/markdown;charset=utf-8');
@@ -443,9 +456,8 @@ export default function App(){
   try{saveDownload('LitReels-完整备份.json',JSON.stringify(await backup()),'application/json');}
   catch{setNotice('备份失败，请检查浏览器可用内存和存储空间');}
  };
- const remove=async(b:Book)=>{
-  if(confirm('删除《'+b.title+'》及其进度、标记、书评和点赞？')){await removeBook(b.id);await refreshData();setNotice('已删除书籍及其相关记录');}
- };
+ const [deleting,setDeleting]=useState<Book|null>(null);
+ const pendingNotes=deleting&&notesForBook(deleting.id,reviews,favorites,unitMap);
  const recentList=<RecentEchoes items={recent} open={(s,id)=>openEcho(s,id,[])} clear={async()=>{
   if(confirm('清空最近探索记录？')){await db.explorations.clear();setRecent([]);}
  }}/>;
@@ -553,10 +565,19 @@ export default function App(){
   </>}
 
   {tab==='reviews'&&<><div className="reviews-header"><div><h2>写给文字的回信</h2><p>这些评论不会发布到互联网。它们只属于你。</p></div></div>
+   <div className="feed-tabs"><button className={reviewSubtab==='notes'?'current':''} onClick={()=>setReviewSubtab('notes')}>我的书评 · {reviews.length}</button><button className={reviewSubtab==='likes'?'current':''} onClick={()=>setReviewSubtab('likes')}>喜欢的文字 · {favorites.length}</button></div>
+   {reviewSubtab==='notes'&&reviewedBooks.length>0&&<div className="review-filter">
+    <label htmlFor="review-book">按书筛选</label>
+    <select id="review-book" value={filterBook?.id??''} onChange={e=>setReviewBookId(e.target.value)}>
+     <option value="">全部书籍（{reviews.length}）</option>
+     {reviewedBooks.map(({book,count})=><option key={book.id} value={book.id}>{book.title} · {book.author}（{count}）</option>)}
+    </select>
+    {filterBook&&<button onClick={()=>setReviewBookId('')}>全部书籍</button>}
+   </div>}
    <details className="note-export">
     <summary><Download size={16}/>导出笔记</summary>
     <label><input type="checkbox" checked={includeBoth} onChange={e=>setIncludeBoth(e.target.checked)}/>同时导出书评和喜欢</label>
-    <p>{includeBoth?'书评和喜欢':reviewSubtab==='notes'?'仅我的书评':'仅我的喜欢'} · 导出文件包含书名和作者，匿名阅读时也会显示。</p>
+    <p>{filterBook&&`仅《${filterBook.title}》 · `}{includeBoth?'书评和喜欢':reviewSubtab==='notes'?'仅我的书评':'仅我的喜欢'} · 导出文件包含书名和作者，匿名阅读时也会显示。</p>
     <div className="export-actions">
      <button disabled={exporting||emptyExport} onClick={()=>void exportNotes('md')}>合为一篇 (.md)</button>
      <button disabled={exporting||emptyExport} onClick={()=>void exportNotes('zip')}>每本书一篇 (.zip)</button>
@@ -564,8 +585,8 @@ export default function App(){
     </div>
     <p>Notion 和 Obsidian 都支持 Markdown。按书导出时，Notion 可直接导入 ZIP，Obsidian 可解压后拖入笔记库。</p>
    </details>
-   <div className="feed-tabs"><button className={reviewSubtab==='notes'?'current':''} onClick={()=>setReviewSubtab('notes')}>我的书评 · {reviews.length}</button><button className={reviewSubtab==='likes'?'current':''} onClick={()=>setReviewSubtab('likes')}>喜欢的文字 · {favorites.length}</button></div>{reviewSubtab==='notes'?(reviews.length?[...reviews].sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const u=unitMap.get(r.unitId),b=u&&lookup(u);return <article className="review-item" key={r.id}><div className="review-top"><strong>{b?.title||'已删除的书籍'}</strong><time>{textDate(r.createdAt)}</time></div><div className="review-quote">{r.quote||u?.text.slice(0,180)||'原文已删除'}{!r.quote&&u&&u.text.length>180?'…':''}</div>{editing===r.id?<div className="composer"><textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={5}/><div className="composer-bottom"><button onClick={()=>setEditing(null)}>取消</button><button className="pill primary" onClick={()=>{if(u)void submitReview(u);else setNotice('原文已删除，无法编辑');}}>保存修改</button></div></div>:<p className="review-body">{r.body}</p>}<div className="review-footer"><button onClick={()=>{if(u)openDetail(u);}}>查看原文</button><button onClick={()=>{setEditing(r.id);setDraft(r.body);}}>编辑</button><button className="danger" onClick={()=>void removeReview(r)}><Trash2 size={15}/> 删除</button></div></article>;}):<Empty icon={<MessageCircle/>} title="还没有书评" text="读到让你停下来的段落，就像在社交软件下留言那样写下想法。" action="打开片段漫游" onClick={()=>changeTab('feed')}/>):(favorites.length?favoriteList():<Empty icon={<Heart/>} title="还没有喜欢的文字" text="你点过喜欢的段落，会在这里重新出现。" action="打开片段漫游" onClick={()=>changeTab('feed')}/>)}</>}
-  {tab==='library'&&<><div className="library-head"><div><h2>你的书架</h2><p>导入无 DRM 的 EPUB，点击封面开始阅读。</p></div><button className="pill primary" disabled={busy} onClick={pickBooks}><Upload size={17}/> {busy?'导入中':'导入 EPUB'}</button></div><div className="library-actions"><button onClick={exportLibrary}><Download size={16}/> 备份全部数据</button><button onClick={()=>restoreRef.current?.click()}>恢复 LitReels 备份</button></div>{!books.length?<Empty icon={<LibraryBig/>} title="一本书，也可以开始" text="像卡夫卡日记、加缪手记和碎片化散文都可以直接导入。目录、脚注和页码会尽量过滤。" action="选择 EPUB" onClick={pickBooks}/>:<Shelf books={books} progress={progress} open={openReader} remove={remove} link={linkFile}/>}
+   {reviewSubtab==='notes'?(reviews.length?[...scoped.reviews].sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const u=unitMap.get(r.unitId),b=u&&lookup(u);return <article className="review-item" key={r.id}><div className="review-top"><strong>{b?.title||'已删除的书籍'}</strong><time>{textDate(r.createdAt)}</time></div><div className="review-quote">{r.quote||u?.text.slice(0,180)||'原文已删除'}{!r.quote&&u&&u.text.length>180?'…':''}</div>{editing===r.id?<div className="composer"><textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={5}/><div className="composer-bottom"><button onClick={()=>setEditing(null)}>取消</button><button className="pill primary" onClick={()=>{if(u)void submitReview(u);else setNotice('原文已删除，无法编辑');}}>保存修改</button></div></div>:<p className="review-body">{r.body}</p>}<div className="review-footer"><button onClick={()=>{if(u)openDetail(u);}}>查看原文</button><button onClick={()=>{setEditing(r.id);setDraft(r.body);}}>编辑</button><button className="danger" onClick={()=>void removeReview(r)}><Trash2 size={15}/> 删除</button></div></article>;}):<Empty icon={<MessageCircle/>} title="还没有书评" text="读到让你停下来的段落，就像在社交软件下留言那样写下想法。" action="打开片段漫游" onClick={()=>changeTab('feed')}/>):(favorites.length?favoriteList():<Empty icon={<Heart/>} title="还没有喜欢的文字" text="你点过喜欢的段落，会在这里重新出现。" action="打开片段漫游" onClick={()=>changeTab('feed')}/>)}</>}
+  {tab==='library'&&<><div className="library-head"><div><h2>你的书架</h2><p>导入无 DRM 的 EPUB，点击封面开始阅读。</p></div><button className="pill primary" disabled={busy} onClick={pickBooks}><Upload size={17}/> {busy?'导入中':'导入 EPUB'}</button></div><div className="library-actions"><button onClick={exportLibrary}><Download size={16}/> 备份全部数据</button><button onClick={()=>restoreRef.current?.click()}>恢复 LitReels 备份</button></div>{!books.length?<Empty icon={<LibraryBig/>} title="一本书，也可以开始" text="像卡夫卡日记、加缪手记和碎片化散文都可以直接导入。目录、脚注和页码会尽量过滤。" action="选择 EPUB" onClick={pickBooks}/>:<Shelf books={books} progress={progress} open={openReader} remove={setDeleting} link={linkFile}/>}
    <div className="library-note"><strong>关于本地存储</strong><p>原书、进度、书签、喜欢、回声历史和书评保存在浏览器的 IndexedDB。换手机、清除网站数据或切换浏览器都可能丢失记录。建议定期备份；恢复备份将替换当前 LitReels 数据。</p></div></>}
   </>}
   <div className="mobile-spacer"/>
@@ -605,6 +626,18 @@ export default function App(){
     <nav className="mobile-nav"><button className={tab==='feed'?'active':''} onClick={()=>changeTab('feed')}><Mail size={21}/><span>片段漫游</span></button><button className={tab==='chapter'?'active':''} onClick={()=>changeTab('chapter')}><ClosedBook size={21}/><span>盲读</span></button><button className={tab==='echo'?'active':''} onClick={()=>changeTab('echo')}><Compass size={21}/><span>回声</span></button><button className={tab==='reading'?'active':''} onClick={()=>changeTab('reading')}><BookOpen size={21}/><span>读整本</span></button><button className={tab==='library'||tab==='reviews'?'active':''} onClick={()=>changeTab('library')}><LibraryBig size={21}/><span>我的</span></button></nav>
   {selected&&<div className="selection-dock"><span>“{selected.slice(0,27)}{selected.length>27?'…':''}”</span><button onClick={()=>openEcho(selected,selectionUnit)}>寻找回声 <ArrowRight size={15}/></button><button aria-label="关闭" onClick={()=>setSelected('')}><X size={15}/></button></div>}
   {toast}{filePicker}
+  {deleting&&pendingNotes&&<DeleteBookDialog book={deleting} reviews={pendingNotes.reviews.length} favorites={pendingNotes.favorites.length}
+   cancel={()=>setDeleting(null)}
+   backup={()=>{
+    const groups=groupNotes(pendingNotes.reviews,pendingNotes.favorites,unitMap,bookMap);
+    saveDownload('断章取义-本书笔记.md',notesMarkdown(groups,'#'),'text/markdown;charset=utf-8');
+   }}
+   remove={async()=>{
+    await removeBook(deleting.id);
+    setDeleting(null);
+    await refreshData();
+    setNotice('已删除书籍及其相关记录');
+   }}/>}
   <input type="file" hidden ref={restoreRef} accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f&&confirm('恢复备份将替换本机所有藏书、进度和笔记，确认继续？'))void (async()=>{try{await restore(JSON.parse(await f.text()));await refreshData();setNotice('备份恢复完成');}catch(err){setNotice(`恢复失败：${String(err)}`)}finally{if(restoreRef.current)restoreRef.current.value='';}})();}}/>
  </div>;
 }
