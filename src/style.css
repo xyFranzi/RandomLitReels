@@ -359,6 +359,108 @@ aside.sidebar{z-index:25}
 .random-options small,.random-options p{font-size:12px;color:var(--muted);line-height:1.55}
 .random-options p{margin:2px 0 6px}
 @media(max-width:630px){.head-actions .source-toggle{padding:7px 9px;min-height:36px}}
+/* Anonymous excerpts */
+.avatar.quill{color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 25%,var(--bg));background:var(--soft)}
+.signature{margin:15px 0 12px}
+.signature button,.feed-overview button{border:0;background:transparent;color:inherit;padding:0}
+.signature-strip,.signature-strip button,.guess-choices,.guess-result,.signed,.signature .hide-signature,.signature .signed-book{display:flex;align-items:center;gap:8px}
+.signature-strip>span{flex:1;border-top:1px dashed color-mix(in srgb,var(--accent) 35%,transparent)}
+.signature-strip button,.signature .hide-signature,.guess-choices button{min-height:36px;font-size:13px;font-weight:600;justify-content:center;color:var(--accent)}
+.signature .unseal{padding:8px 15px;border-radius:20px;background:var(--accent);color:var(--on-accent)}
+.signature .unseal:hover{background:color-mix(in srgb,var(--accent) 84%,var(--text))}
+.signature .guess-button{padding:7px 12px;background:var(--soft);border:1px solid var(--line);border-radius:20px}
+.guess-choices{flex-wrap:wrap;margin-top:12px}
+.guess-choices button{padding:8px 13px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere;line-height:1.55}
+.guess-choices button:hover,.signature .guess-button:hover,.signature .guess-button[aria-expanded=true]{border-color:var(--accent);background:var(--card)}
+.signed{padding:12px 14px;justify-content:space-between;border-radius:14px;background:var(--soft);flex-wrap:wrap}
+.signed>div{flex:1;min-width:min(100%,165px)}
+.signature .signed-book{width:100%;text-align:left;gap:12px}
+.signed-book>span:not(.cover){display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5;font-size:13px}
+.signed-book small{font-size:12px;color:var(--muted)}
+.signature .signed-book:hover strong{color:var(--accent)}
+.signed-book .cover{flex:0 0 38px;width:38px;height:55px;box-shadow:0 2px 6px #0001}
+.signed-book .fallback{font-size:0;gap:0}
+.signature .hide-signature{font-size:12px;font-weight:500;gap:5px;margin-left:auto}
+.guess-result{color:var(--accent);font-size:13px;font-weight:600;margin-bottom:9px;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+ .signed,.guess-choices{animation:unseal .23s ease-out}
+ @keyframes unseal{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+}
+/* Personal library */
+.rail-card.feed-overview{padding:0;overflow:hidden}
+.overview-intro{padding:24px;position:relative;background:linear-gradient(130deg,var(--card),var(--bg))}
+.overview-intro small{font-size:12px;letter-spacing:3px;color:var(--accent);font-weight:700}
+.overview-intro h2{font-family:Georgia,'Songti SC',SimSun,serif;font-size:24px;line-height:1.45;letter-spacing:.5px;margin:12px 0 9px;max-width:calc(100% - 45px);text-wrap:balance}
+.overview-intro p{margin:0;color:var(--text);line-height:1.9;opacity:.82}
+.ink-stamp{position:absolute;right:20px;top:20px;width:54px;height:54px;display:grid;place-items:center;transform:rotate(12deg);color:var(--accent);border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 38%,transparent);outline:1px solid color-mix(in srgb,var(--accent) 22%,transparent);outline-offset:3px}
+.overview-intro .try-anonymous{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--accent);margin-top:15px}
+.try-anonymous:hover{text-decoration:underline;text-underline-offset:4px}
+.collection-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
+.collection-stats>div,.collection-stats>button{display:grid;gap:7px;padding:15px 22px;background:var(--bg);text-align:left}
+.collection-stats button:hover{background:var(--hover)}
+.collection-stats span{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.collection-stats strong{font-variant-numeric:tabular-nums;font-size:21px;letter-spacing:-.3px;overflow-wrap:anywhere}
+.right-rail{container-type:inline-size}
+@container(max-width:310px){
+ .overview-intro{padding:16px}
+ .overview-intro h2{font-size:19px;max-width:100%;margin-top:19px}
+ .ink-stamp{width:30px;height:30px;right:16px;top:12px}
+ .ink-stamp svg{width:18px}
+ .collection-stats>div,.collection-stats>button{padding:13px 10px}
+ .collection-stats strong{font-size:17px}
+}
+@media(max-width:630px){
+ .signature .guess-button,.signature .unseal{padding:7px 10px;font-size:12px;gap:5px}
+ .signature-strip{gap:5px}
+ .signed{padding:10px;gap:4px}
+ .signed>div{flex-basis:100%}
+ .signature .hide-signature{min-height:32px}
+ .signature .signed-book{gap:9px}
+}
+/* Bringing books into the anonymous feed */
+.toolbar .import-more,.import-drop>span,.more-books,.more-books button{
+ display:flex;align-items:center;gap:7px;
+}
+.toolbar .import-more{margin-left:auto;background:var(--soft);border:1px solid var(--line);border-radius:24px;padding:9px 13px;color:var(--accent);font-weight:600;font-size:13px}
+.toolbar .import-more:hover{background:var(--card);border-color:var(--accent)}
+.first-book{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(48px,10vh,100px) 24px 44px}
+.first-book h2{font:600 clamp(21px,3vw,26px)/1.6 Georgia,'Songti SC',SimSun,serif;margin:30px 0 8px;text-wrap:balance}
+.first-book p{max-width:330px;font-size:14px;line-height:1.9;margin:0;color:var(--muted);text-wrap:pretty}
+.first-book small{font-size:12px;line-height:1.6;color:var(--muted)}
+.letter-preview{width:125px;height:95px;position:relative;color:var(--accent);transform:rotate(-5deg)}
+.letter-preview>div,.letter-preview:before,.letter-preview:after{position:absolute;inset:0;content:'';border-radius:8px;border:1px solid var(--line);box-shadow:0 6px 16px #281b1010}
+.letter-preview:before{transform:rotate(-12deg) translateX(-16px);background:var(--card)}
+.letter-preview:after{transform:rotate(19deg) translateX(16px);background:var(--soft)}
+.letter-preview>div{background:var(--bg);z-index:1;display:grid;align-content:center;gap:8px;padding:18px}
+.letter-preview i{height:2px;background:var(--line)}
+.letter-preview i:last-of-type{width:46%}
+.letter-preview svg:last-child{position:absolute;right:-8px;bottom:-6px;background:var(--accent);color:var(--on-accent);padding:10px;width:40px;height:40px;border-radius:50%;transform:rotate(5deg)}
+.import-drop{display:grid;justify-items:center;gap:12px;background:var(--soft);border:1px dashed color-mix(in srgb,var(--accent) 50%,var(--line));border-radius:20px;margin:26px auto 16px;padding:26px 12px;width:min(380px,100%);color:var(--text)}
+.import-drop>*{pointer-events:none}
+.import-drop>span{padding:13px 25px;background:var(--accent);color:var(--on-accent);border-radius:28px;font-size:15px;font-weight:600}
+.import-drop:is(:hover,[data-dragging=true]){border-color:var(--accent);background:var(--card)}
+.more-books{align-items:flex-start;gap:12px;padding:16px 20px;background:linear-gradient(115deg,var(--card),var(--bg));border-bottom:1px solid var(--line);font-size:14px}
+.more-books>svg{color:var(--accent);margin-top:1px}
+.more-books p{font-size:13px;line-height:1.7;color:var(--muted);margin:5px 0}
+.more-books button{color:var(--accent);background:none;border:0;padding:4px 0;font-size:13px;font-weight:600}
+.more-books>button{margin:-6px -6px 0 auto;padding:8px;color:var(--muted)}
+.more-books button:hover{text-decoration:underline;text-underline-offset:4px}
+.toast{overflow-wrap:anywhere}
+@media(pointer:coarse){.drop-tip{display:none}}
+@media(max-width:630px){
+ .toolbar.tool-row{gap:4px;flex-wrap:wrap;padding:10px 12px}
+ .toolbar .import-more,.toolbar .refresh,.toolbar .book-scope{font-size:12px;gap:5px;padding:9px}
+ .more-books{padding:14px}
+ .first-book{padding:58px 18px 30px}
+}
+@media(max-width:365px){
+ .toolbar .import-more svg,.toolbar .refresh svg{display:none}
+ .sticky-head>.head-actions .source-toggle{padding:7px 5px}
+ .sticky-head>.head-actions .source-toggle svg{display:none}
+ .sticky-head>.head-actions>button,.theme-picker.mobile>.theme-switch{padding-inline:7px}
+}
+
+
 
 
 
