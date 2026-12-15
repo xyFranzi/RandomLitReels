@@ -28,8 +28,15 @@ const textDate=(n:number)=>new Date(n).toLocaleString('zh-CN',{month:'short',day
 const cleanSelected=(s:string)=>s.replace(/\s+/g,' ').trim().slice(0,100);
 function parseSaved<T>(key:string,fallback:T):T{try{const x=localStorage.getItem(key);return x?JSON.parse(x) as T:fallback;}catch{return fallback;}}
 function makeColor(id:string){let n=2166136261;for(const c of id)n=Math.imul(n^c.charCodeAt(0),16777619)>>>0;const hues=[18,26,34,42,50,58,330,345],hue=hues[n%hues.length],saturation=22+(n>>>8)%10,lightness=82+(n>>>16)%6;return `hsl(${hue} ${saturation}% ${lightness}%)`;}
-type Theme='light'|'dark'|'system'|'paper';
-function getSavedTheme():Theme{const saved=parseSaved<Theme|null>('lr-theme',null);if(saved==='light'||saved==='dark'||saved==='system'||saved==='paper')return saved;return parseSaved('lr-dark',false)?'dark':'light';}
+const themeOptions=[
+ ['light','日间',Sun],['soft','柔灰',BookOpen],['dark','夜间',Moon],['system','跟随系统',Monitor]
+] as const;
+type Theme=typeof themeOptions[number][0];
+function getSavedTheme():Theme{
+ const saved=parseSaved<string|null>('lr-theme',null);
+ if(saved==='paper'||saved==='green')return 'soft';
+ return themeOptions.find(([value])=>value===saved)?.[0]??(parseSaved('lr-dark',false)?'dark':'light');
+}
 export default function App(){
  const [reader,setReader]=useState<ReaderTarget|null>(null);
  const [progress,setProgress]=useState<Map<string,Progress>>(new Map());
@@ -80,7 +87,10 @@ export default function App(){
    const key=knownAuthor(author)?`author:${author}`:`book:${book.id}`;
    const hue=hues.get(key)??(anonymousHue+hues.size*137.508)%360;
    hues.set(key,hue);
-   return [book.id,{backgroundColor:`hsl(${hue} 58% 85%)`,color:`hsl(${hue} 48% 29%)`}];
+   return [book.id,{
+    backgroundColor:`color-mix(in srgb,var(--bg),hsl(${hue} 55% 52%) 22%)`,
+    color:`color-mix(in srgb,var(--text),hsl(${hue} 65% 45%) 32%)`
+   }];
   }));
  },[books,anonymousHue]);
  const reading=reader&&bookMap.get(reader.id);
@@ -104,7 +114,7 @@ export default function App(){
  const related=useMemo(()=>detail?findEchoes(detail.text,pool,detail.id,9):[],[detail,pool]);
  const comments=useMemo(()=>reviews.filter(r=>r.unitId===detailId).sort((a,b)=>b.createdAt-a.createdAt),[reviews,detailId]);
  const boundary=refreshMark&&feedItems.some(p=>p.id===refreshMark.boundary)?refreshMark:null;
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const previous=history.scrollRestoration;
   history.scrollRestoration='manual';
   history.replaceState({},'');
@@ -156,7 +166,13 @@ export default function App(){
  },[notice]);
  useEffect(()=>{
   const media=window.matchMedia('(prefers-color-scheme: dark)');
-  const apply=()=>{const resolved=theme==='system'?(media.matches?'dark':'light'):theme;document.documentElement.dataset.theme=resolved;localStorage.setItem('lr-dark',JSON.stringify(resolved==='dark'));};
+  const apply=()=>{
+   const resolved=theme==='system'?(media.matches?'dark':'light'):theme;
+   const root=document.documentElement;
+   root.dataset.theme=resolved;
+   document.querySelector('meta[name="theme-color"]')?.setAttribute('content',getComputedStyle(root).getPropertyValue('--bg').trim());
+   localStorage.setItem('lr-dark',JSON.stringify(resolved==='dark'));
+  };
   apply();localStorage.setItem('lr-theme',JSON.stringify(theme));
   if(theme==='system'){media.addEventListener('change',apply);return()=>media.removeEventListener('change',apply);}
  },[theme]);
@@ -338,9 +354,7 @@ export default function App(){
   <div className="preference-heading"><strong>参与阅读的书 · {enabledBooks.length} / {books.length}</strong><button className="outline" onClick={()=>setEnabled([])}>全选</button></div>
   <div className="book-filters">{books.map(b=><label key={b.id}><input type="checkbox" checked={!enabled.includes(b.id)} onChange={()=>setEnabled(v=>v.includes(b.id)?v.filter(x=>x!==b.id):[...v,b.id])}/>{b.title}</label>)}</div>
  </section>;
- const themeLabel=theme==='light'?'日间':theme==='dark'?'夜间':theme==='system'?'跟随系统':'纸张';
- const ThemeIcon=theme==='light'?Sun:theme==='dark'?Moon:theme==='system'?Monitor:BookOpen;
- const themeOptions:[Theme,string,typeof Sun][]=[['light','日间',Sun],['dark','夜间',Moon],['system','跟随系统',Monitor],['paper','纸张',BookOpen]];
+ const [,themeLabel,ThemeIcon]=themeOptions.find(([value])=>value===theme)??themeOptions[0];
  useEffect(()=>{
   if(!themeMenuOpen)return;
   const dismiss=(e:PointerEvent)=>{if(!(e.target as Element).closest('.theme-picker'))setThemeMenuOpen(false);};
@@ -355,7 +369,7 @@ export default function App(){
  const chooseTheme=(next:Theme)=>{setTheme(next);setThemeMenuOpen(false);};
  const renderThemePicker=(placement:'sidebar'|'mobile')=><div className={`theme-picker ${placement}`}>
   <button className="theme-switch" onClick={()=>setThemeMenuOpen(open=>!open)} aria-haspopup="menu" aria-expanded={themeMenuOpen} aria-label={`主题：${themeLabel}`} title={`主题：${themeLabel}`}><ThemeIcon size={18}/><span>{placement==='sidebar'?`主题 · ${themeLabel}`:'主题'}</span><ChevronDown size={14}/></button>
-  {themeMenuOpen&&<div className="theme-menu" role="menu" aria-label="选择主题">{themeOptions.map(([value,label,Icon])=><button key={value} role="menuitemradio" aria-checked={theme===value} className={theme===value?'selected':''} onClick={()=>chooseTheme(value)}><Icon size={17}/><span>{label}</span>{theme===value&&<span className="theme-check">✓</span>}</button>)}</div>}
+  {themeMenuOpen&&<div className="theme-menu" role="menu" aria-label="选择主题">{themeOptions.map(([value,label,Icon])=><button key={value} role="menuitemradio" aria-checked={theme===value} className={theme===value?'selected':''} onClick={()=>chooseTheme(value)}><span className="theme-sample" data-theme={value} aria-hidden="true"><Icon size={15}/></span><span>{label}</span>{theme===value&&<span className="theme-check">✓</span>}</button>)}</div>}
  </div>;
  const filePicker=<>
   <input type="file" hidden ref={uploadRef} multiple accept=".epub,application/epub+zip" onChange={e=>{
@@ -374,7 +388,7 @@ export default function App(){
     await db.reviews.put({id:crypto.randomUUID(),unitId:unit.id,quote,body,createdAt:Date.now(),updatedAt:Date.now()});
     setReviews(await db.reviews.toArray());
    }}
-   themes={themeOptions.map(([value,label,Icon])=><button key={value} aria-pressed={theme===value} onClick={()=>chooseTheme(value)}><Icon size={16}/>{label}</button>)}/>
+   themes={themeOptions.map(([value,label,Icon])=><button key={value} aria-pressed={theme===value} onClick={()=>chooseTheme(value)}><span className="theme-sample" data-theme={value} aria-hidden="true"><Icon size={15}/></span>{label}</button>)}/>
   {filePicker}{toast}
  </>;
  const resume=started.length>0&&<Resume book={started[0]} p={progress.get(started[0].id)!} open={()=>openReader(started[0].id)}/>;

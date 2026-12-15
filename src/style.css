@@ -1,5 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap');
-:root{font-family:Inter,'Noto Sans SC',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#14202a;background:#fff;font-synthesis:none;--bg:#fff;--text:#14202a;--muted:#63716e;--line:#e6e3df;--soft:#f7f5f2;--card:#f3eee8;--accent:#94684f;--on-accent:#fff;--hover:#f1ece6;--rail:#faf8f5}
+:root{font-family:Inter,'Noto Sans SC',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-synthesis:none;color:var(--text);background:var(--bg);accent-color:var(--accent)}
+:root,.theme-sample[data-theme=light]{
+ color-scheme:light;--bg:#fff;--text:#24272b;--muted:#585f68;--line:#e4e6e9;
+ --soft:#f5f6f7;--card:#edf1f6;--accent:#315f91;--on-accent:#fff;--hover:#e8edf3;--rail:#fafbfc;
+}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
@@ -10,10 +14,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 button{transition:background .16s ease,color .16s ease}
 a{color:inherit}
 svg{flex-shrink:0}
-html[data-theme=dark]{color-scheme:dark;--bg:#171717;--text:#f1eeea;--muted:#a9a19a;--line:#35312d;--soft:#24211e;--card:#2a2521;--accent:#d0ad91;--on-accent:#28211b;--hover:#2d2823;--rail:#1d1b19}
-html[data-theme=dark] body{background:var(--bg)}
-html[data-theme=paper]{color-scheme:light;--bg:#f4efe4;--text:#39342d;--muted:#7b7164;--line:#e4dac8;--soft:#eee7d9;--card:#fbf7ed;--accent:#956546;--on-accent:#fffaf2;--hover:#eae1d2;--rail:#eee8dc}
-html[data-theme=paper] body{background-color:var(--bg);background-image:radial-gradient(ellipse at 16% 0%,#fff9ed 0,transparent 58%)}
+[data-theme=soft]{
+ color-scheme:light;--bg:#e8e8e8;--text:#363636;--muted:#55585c;--line:#cdced0;
+ --soft:#e2e2e2;--card:#dedfe0;--accent:#3e566c;--on-accent:#f4f4f4;--hover:#d8dadd;--rail:#e5e5e5;
+}
+[data-theme=dark]{
+ color-scheme:dark;--bg:#181a1d;--text:#c7c9cd;--muted:#9da3ab;--line:#303338;
+ --soft:#202327;--card:#272b31;--accent:#99b9df;--on-accent:#142235;--hover:#30353d;--rail:#1b1e21;
+}
 .layout{max-width:1320px;margin:0 auto;min-height:100vh;display:grid;grid-template-columns:260px minmax(0,620px) minmax(245px,1fr)}
 .sidebar{border-right:1px solid var(--line);min-width:0}
 .sidebar-inner{position:sticky;top:0;padding:24px 20px 20px 34px;min-height:100vh;display:flex;flex-direction:column}
@@ -218,18 +226,6 @@ html[data-theme=paper] body{background-color:var(--bg);background-image:radial-g
 
 /* Reading surfaces */
 .side-compose:enabled:hover{background:color-mix(in srgb,var(--accent),var(--text) 14%)}
-:root:not([data-theme=dark]) .post{
- background:var(--bg);
- border-bottom:1px solid var(--line);
- box-shadow:0 2px 4px #203d3010;
- margin-bottom:9px;
- position:relative;
-}
-:root:not([data-theme=dark]) .post::after{
- content:"";position:absolute;inset:100% 0 auto;height:10px;pointer-events:none;
- background:linear-gradient(#263e3210,transparent 4px),var(--soft);
- border-bottom:1px solid var(--line);
-}
 .post-text[role=link]{cursor:pointer}
 .post-text[role=link]:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .post-identity strong{font-size:14px}
@@ -266,6 +262,8 @@ html[data-theme=paper] body{background-color:var(--bg);background-image:radial-g
 .thread-heading .pill{padding:8px 13px;font-size:12px}
 .thread-heading+.composer{margin:0 20px 20px}
 .theme-picker{position:relative}
+.theme-sample{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:var(--bg);color:var(--text);box-shadow:inset 0 0 0 1px #80808050}
+.theme-sample[data-theme=system]{background:transparent;box-shadow:none}
 .theme-switch{display:flex;align-items:center;gap:9px;color:var(--text);background:transparent;border:0;border-radius:20px;padding:8px 10px;text-align:left}
 .theme-switch:hover{background:var(--hover)}
 .theme-menu{position:absolute;z-index:100;left:0;bottom:calc(100% + 9px);width:190px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--bg);box-shadow:0 12px 36px #0002}
@@ -302,7 +300,7 @@ aside.sidebar{z-index:25}
 .preference-heading button{padding:6px 12px}
 .preferences .book-filters{background:var(--bg);overflow-wrap:anywhere}
 .preferences .book-filters:empty{display:none}
-.echo-start{padding:30px 24px 18px;border-bottom:1px solid var(--line);background:linear-gradient(160deg,var(--card),var(--bg) 75%)}
+.echo-start{padding:30px 24px 18px;border-bottom:1px solid var(--line);background:var(--soft)}
 .echo-start>svg{color:var(--accent)}
 .echo-start h2{font-size:22px;margin:12px 0 24px}
 .echo-start form{display:flex;align-items:center;gap:4px;padding:6px;border:1px solid var(--line);background:var(--bg);border-radius:30px}
@@ -389,7 +387,7 @@ aside.sidebar{z-index:25}
 }
 /* Personal library */
 .rail-card.feed-overview{padding:0;overflow:hidden}
-.overview-intro{padding:24px;position:relative;background:linear-gradient(130deg,var(--card),var(--bg))}
+.overview-intro{padding:24px;position:relative;background:var(--soft)}
 .overview-intro small{font-size:12px;letter-spacing:3px;color:var(--accent);font-weight:700}
 .overview-intro h2{font-family:Georgia,'Songti SC',SimSun,serif;font-size:24px;line-height:1.45;letter-spacing:.5px;margin:12px 0 9px;max-width:calc(100% - 45px);text-wrap:balance}
 .overview-intro p{margin:0;color:var(--text);line-height:1.9;opacity:.82}
@@ -440,7 +438,7 @@ aside.sidebar{z-index:25}
 .import-drop>*{pointer-events:none}
 .import-drop>span{padding:13px 25px;background:var(--accent);color:var(--on-accent);border-radius:28px;font-size:15px;font-weight:600}
 .import-drop:is(:hover,[data-dragging=true]){border-color:var(--accent);background:var(--card)}
-.more-books{align-items:flex-start;gap:12px;padding:16px 20px;background:linear-gradient(115deg,var(--card),var(--bg));border-bottom:1px solid var(--line);font-size:14px}
+.more-books{align-items:flex-start;gap:12px;padding:16px 20px;background:var(--soft);border-bottom:1px solid var(--line);font-size:14px}
 .more-books>svg{color:var(--accent);margin-top:1px}
 .more-books p{font-size:13px;line-height:1.7;color:var(--muted);margin:5px 0}
 .more-books button{color:var(--accent);background:none;border:0;padding:4px 0;font-size:13px;font-weight:600}
