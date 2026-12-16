@@ -7,7 +7,7 @@ export interface FeedPost {id:string;unitId:string;createdAt:number;drawnAt?:num
 export interface Review {quote?:string;id:string;unitId:string;body:string;createdAt:number;updatedAt:number}
 export interface Like {unitId:string;createdAt:number}
 
-class RandomLitReelsDb extends Dexie {
+class RandomLitFeedDb extends Dexie {
  books!:Table<Book,string>;fragments!:Table<ReadingUnit,string>;chapters!:Table<ReadingUnit,string>;
  posts!:Table<FeedPost,string>;likes!:Table<Like,string>;reviews!:Table<Review,string>;
  originals!:Table<{id:string;file:Blob},string>;
@@ -21,7 +21,7 @@ class RandomLitReelsDb extends Dexie {
  this.version(2).stores({originals:'id',progress:'bookId,updatedAt',marks:'id,bookId',explorations:'id,updatedAt,bookId'});
  }
 }
-export const db=new RandomLitReelsDb();
+export const db=new RandomLitFeedDb();
 export async function saveBook(book:Book,fragments:ReadingUnit[],chapters:ReadingUnit[],file:File){
  await db.transaction('rw',[db.books,db.fragments,db.chapters,db.originals],async()=>{
   await db.originals.put({id:book.id,file});
@@ -53,7 +53,7 @@ function encode(file:Blob){
  });
 }
 export async function backup(){
- const data:Record<string,unknown>={app:'RandomLitReels',version:2,createdAt:Date.now()};
+ const data:Record<string,unknown>={app:'RandomLitFeed',version:2,createdAt:Date.now()};
  await db.transaction('r',db.tables,async()=>{
   for(const table of db.tables)data[table.name]=await table.toArray();
  });
@@ -65,7 +65,7 @@ export async function restore(data:unknown,t:Translate=key=>key){
  if(!data||typeof data!=='object')throw new Error(t('不是有效的「断章取义」备份'));
  const d=data as Record<string,unknown>;
  const required=d.version===1?['books','fragments','chapters','posts','likes','reviews']:db.tables.map(t=>t.name);
- if((d.app!=='RandomLitReels'&&d.app!=='LitReels')||(d.version!==1&&d.version!==2)||!required.every(k=>Array.isArray(d[k])))throw new Error(t('备份版本或内容不正确'));
+ if((d.app!=='RandomLitFeed'&&d.app!=='RandomLitReels'&&d.app!=='LitReels')||(d.version!==1&&d.version!==2)||!required.every(k=>Array.isArray(d[k])))throw new Error(t('备份版本或内容不正确'));
  const files=d.version===1?[]:(d.originals as {id:string;file:string}[]).map(row=>({
   id:row.id,file:new Blob([Uint8Array.from(atob(row.file),c=>c.charCodeAt(0))],{type:'application/epub+zip'})
  }));

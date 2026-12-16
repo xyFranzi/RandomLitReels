@@ -19,7 +19,7 @@ it.each([
   <AppName/><LanguageSwitch/>
   <FirstBook anonymous busy={false} pick={()=>{}} drop={()=>{}}/>
  </LanguageProvider>);
- expect(html).toContain(saved==='en'?'RandomLitReels':'断章取义');
+ expect(html).toContain(saved==='en'?'RandomLitFeed':'断章取义');
  expect(html).toContain(label);
  expect(html).toContain('aria-label="'+target+'"');
 });

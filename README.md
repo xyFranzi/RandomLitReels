@@ -1,7 +1,7 @@
-# 断章取义 · RandomLitReels
+# 断章取义 · Random-Lit-Feed
 
-> ### 👉 [点击进入在线网页版 · Open Live App](https://xyfranzi.github.io/RandomLitReels/)
-> `https://xyfranzi.github.io/RandomLitReels/`
+> ### 👉 [点击进入在线网页版 · Open Live App](https://xyfranzi.github.io/random-lit-feed/)
+> `https://xyfranzi.github.io/random-lit-feed/`
 
 [简体中文](#chinese) · [English](#english)
 
@@ -51,7 +51,7 @@ React 19 + TypeScript + Vite + vite-plugin-pwa；JSZip + DOMParser 解析 EPUB�
 
 ## iPhone / iPad
 
-用 Safari 或 Chrome 打开已部署的 HTTPS 地址（如 [https://xyfranzi.github.io/RandomLitReels/](https://xyfranzi.github.io/RandomLitReels/)），点击底部「分享 → 添加到主屏幕」即可作为独立应用使用。不同设备的 IndexedDB 不自动同步，需通过“完整备份 / 恢复”手动迁移。
+用 Safari 或 Chrome 打开已部署的 HTTPS 地址（如 [https://xyfranzi.github.io/random-lit-feed/](https://xyfranzi.github.io/random-lit-feed/)），点击底部「分享 → 添加到主屏幕」即可作为独立应用使用。不同设备的 IndexedDB 不自动同步，需通过“完整备份 / 恢复”手动迁移。
 
 ## Windows 启动
 
@@ -87,13 +87,13 @@ npm run dev
 
 <a id="english"></a>
 
-# RandomLitReels
+# Random-Lit-Feed
 
-**Live App:** [https://xyfranzi.github.io/RandomLitReels/](https://xyfranzi.github.io/RandomLitReels/)
+**Live App:** [https://xyfranzi.github.io/random-lit-feed/](https://xyfranzi.github.io/random-lit-feed/)
 
-**Rediscover the words inside your own books.** RandomLitReels is a local-first EPUB reading and annotation app. It turns DRM-free EPUBs into passages and chapters that you can explore through a social-media-style feed, blind chapter reading, and a full-text reader.
+**Rediscover the words inside your own books.** RandomLitFeed is a local-first EPUB reading and annotation app. It turns DRM-free EPUBs into passages and chapters that you can explore through a social-media-style feed, blind chapter reading, and a full-text reader.
 
-> RandomLitReels focuses on local EPUB reading and annotation. It does not provide cloud accounts, social networking, or notifications. Books and personal notes stay in the current browser and are not uploaded to a server.
+> RandomLitFeed focuses on local EPUB reading and annotation. It does not provide cloud accounts, social networking, or notifications. Books and personal notes stay in the current browser and are not uploaded to a server.
 
 ## Features
 
@@ -172,7 +172,7 @@ To move data between devices, create a full backup on the old device and restore
 
 ## Use on iPhone / iPad
 
-Open the hosted HTTPS site in Safari (e.g. [https://xyfranzi.github.io/RandomLitReels/](https://xyfranzi.github.io/RandomLitReels/)) and choose **Add to Home Screen** from the Share menu. The PWA configuration allows the app to launch in a standalone window. Local data remains tied to that device and browser and is not synchronized automatically.
+Open the hosted HTTPS site in Safari (e.g. [https://xyfranzi.github.io/random-lit-feed/](https://xyfranzi.github.io/random-lit-feed/)) and choose **Add to Home Screen** from the Share menu. The PWA configuration allows the app to launch in a standalone window. Local data remains tied to that device and browser and is not synchronized automatically.
 
 ## Tech stack
 
