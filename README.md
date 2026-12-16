@@ -1,38 +1,24 @@
 # 断章取义 · RandomLitReels
 
+> ### 👉 [点击进入在线网页版 · Open Live App](https://xyfranzi.github.io/RandomLitReels/)
+> `https://xyfranzi.github.io/RandomLitReels/`
+
 [简体中文](#chinese) · [English](#english)
 
 <a id="chinese"></a>
 
 **「断章取义」专注于本地 EPUB 阅读与摘录，不提供云端账号、社交网络或通知功能。** 它将导入的无 DRM EPUB 拆分为自然段落和章节，以社交媒体风格的信息流呈现，支持匿名阅读、本地点赞、私人书评、收藏式书评列表及导出。
 
-## Windows 启动
-
-需 Node.js 20.19+ 或 22.12+（推荐 LTS 22）及 npm。
-
-```powershell
-npm install
-npm run dev
-```
-
-打开终端显示的地址（一般 http://localhost:5173）。
-
-生产构建：`npm run build`，测试：`npm test`。
-
-## 界面语言
-
-默认中文。在桌面侧栏、手机顶部或阅读器的排版面板点击 English（手机上为 EN）或中文即可切换，选择保存在当前浏览器。书籍原文和个人笔记保持原样。支持导入旧版格式的备份。
-
 ## 主要交互
 
 首次打开「片段漫游」默认匿名。点击「导入 EPUB」或将文件拖到导入区，可一次选择多本无 DRM 的 EPUB。已有藏书后，首页的「导入书籍」和「我的书架」都能继续添加。导入至少两位不同作者的作品即可猜作者。
 
-- **片段漫游**每次在顶部增加最多 10 条，保留原来的顺序。刷新提示可跳回上次阅读位置。滚动到底部自动补充 6 条。放大镜用于搜索原文，标题栏可直接切换匿名显示。点阅读偏好可调整随机方式和参与书籍。
-- **随机方式**默认为均衡穿插，每轮随机打乱书籍顺序。自然穿插按每本书的片段数平方根加权，降低连续抽中同一本书的概率。按片段随机从展示次数最少的候选片段中等概率抽取。导入参与阅读的书会自动刷新一批，并为该书保留一个位置。每本书按片段展示次数优先抽取较少出现的内容，同一批里不会重复抽取同一本书的相同文字。
+- **片段漫游**：每次在顶部增加最多 10 条，保留原来的顺序。刷新提示可跳回上次阅读位置。滚动到底部自动补充 6 条。放大镜用于搜索原文，标题栏可直接切换匿名显示。点阅读偏好可调整随机方式和参与书籍。
+- **随机方式**：默认为均衡穿插，每轮随机打乱书籍顺序。自然穿插按每本书的片段数平方根加权，降低连续抽中同一本书的概率。按片段随机从展示次数最少的候选片段中等概率抽取。导入参与阅读的书会自动刷新一批，并为该书保留一个位置。每本书按片段展示次数优先抽取较少出现的内容，同一批里不会重复抽取同一本书的相同文字。
 - **两种身份模式**：显示作者与匿名阅读。片段漫游匿名模式可以直接「揭晓出处」，也可以先从参与阅读的书里猜作者或书名。揭晓后点出处卡片即可从原文继续阅读。右栏按整个书架统计片段、藏书、书评与喜欢。
 - **喜欢与评论**：喜欢按原文片段而不是帖子保存；评论是**仅自己可见的书评**，不会发布给其他人。可从“我的书评”统一浏览、编辑、删除，或导出笔记。
-- **盲读章节**默认匿名，作者显示偏好与片段漫游分别保存。右侧章节目录默认收起，匿名时展开只显示序号。盲读直接显示全文，可随机换一篇，或按上一章、下一章顺序阅读。计数按阅读单元计算，较长章节可能分成多段。新版保留 EPUB 原始顺序。旧数据按文件名和段落位置排序，顺序异常时可重新导入同一份 EPUB。
-- **文字回声**可以输入词句、随机选段，也可从帖子、盲读或选中文字进入。以书中片段为起点时可以限定同一本书或其他书籍。结果基于本地字词重叠匹配。
+- **盲读章节**：默认匿名，作者显示偏好与片段漫游分别保存。右侧章节目录默认收起，匿名时展开只显示序号。盲读直接显示全文，可随机换一篇，或按上一章、下一章顺序阅读。计数按阅读单元计算，较长章节可能分成多段。新版保留 EPUB 原始顺序。旧数据按文件名和段落位置排序，顺序异常时可重新导入同一份 EPUB。
+- **文字回声**：可以输入词句、随机选段，也可从帖子、盲读或选中文字进入。以书中片段为起点时可以限定同一本书或其他书籍。结果基于本地字词重叠匹配。
 - **上下文**：卡片里可以展开相邻段落或跳到同一章的阅读单元。
 - **书架**：导入任意结构合理的无 DRM EPUB，保存书籍信息及文本索引。启发式排除目录、脚注、页码等，不能保证所有出版社的排版都能完整正确处理。
 - **备份**：书架提供完整 JSON 备份与恢复（包含书籍文本、feed 历史、点赞、评论）；笔记导出不能用于恢复书库。
@@ -65,7 +51,24 @@ React 19 + TypeScript + Vite + vite-plugin-pwa；JSZip + DOMParser 解析 EPUB�
 
 ## iPhone / iPad
 
-部署到一个 HTTPS 静态托管地址（例如 Cloudflare Pages）之后，用 Safari 打开、分享 → 添加到主屏幕。不同设备的 IndexedDB 不自动同步，需通过“完整备份 / 恢复”手动迁移。
+用 Safari 或 Chrome 打开已部署的 HTTPS 地址（如 [https://xyfranzi.github.io/RandomLitReels/](https://xyfranzi.github.io/RandomLitReels/)），点击底部「分享 → 添加到主屏幕」即可作为独立应用使用。不同设备的 IndexedDB 不自动同步，需通过“完整备份 / 恢复”手动迁移。
+
+## Windows 启动
+
+需 Node.js 20.19+ 或 22.12+（推荐 LTS 22）及 npm。
+
+```powershell
+npm install
+npm run dev
+```
+
+打开终端显示的地址（一般 http://localhost:5173）。
+
+生产构建：`npm run build`，测试：`npm test`。
+
+## 界面语言
+
+默认中文。在桌面侧栏、手机顶部或阅读器的排版面板点击 English（手机上为 EN）或中文即可切换，选择保存在当前浏览器。书籍原文和个人笔记保持原样。支持导入旧版格式的备份。
 
 ## 数据注意事项
 
@@ -85,6 +88,8 @@ React 19 + TypeScript + Vite + vite-plugin-pwa；JSZip + DOMParser 解析 EPUB�
 <a id="english"></a>
 
 # RandomLitReels
+
+**Live App:** [https://xyfranzi.github.io/RandomLitReels/](https://xyfranzi.github.io/RandomLitReels/)
 
 **Rediscover the words inside your own books.** RandomLitReels is a local-first EPUB reading and annotation app. It turns DRM-free EPUBs into passages and chapters that you can explore through a social-media-style feed, blind chapter reading, and a full-text reader.
 
@@ -165,9 +170,9 @@ To move data between devices, create a full backup on the old device and restore
 - The app stores local data in a browser database named `litreels-local-v1`.
 - Deleting a book also deletes its passages, chapters, original EPUB, progress, bookmarks, likes, reviews, and related exploration records.
 
-## Deploy to iPhone / iPad
+## Use on iPhone / iPad
 
-Deploy the production build to an HTTPS static host (for example, Cloudflare Pages), then open the site in Safari and choose **Add to Home Screen** from the Share menu. The PWA configuration allows the app to launch in a standalone window. Local data remains tied to that device and browser and is not synchronized automatically.
+Open the hosted HTTPS site in Safari (e.g. [https://xyfranzi.github.io/RandomLitReels/](https://xyfranzi.github.io/RandomLitReels/)) and choose **Add to Home Screen** from the Share menu. The PWA configuration allows the app to launch in a standalone window. Local data remains tied to that device and browser and is not synchronized automatically.
 
 ## Tech stack
 
